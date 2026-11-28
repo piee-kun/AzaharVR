@@ -510,7 +510,15 @@ struct AltXrRenderer::Impl {
         for (u32 y = 0; y < img.height; ++y) {
             const u32* src = img.pixels + static_cast<std::size_t>(y) * stride;
             u32* row = dst + static_cast<std::size_t>(y) * img.width;
-            if (img.bgra) {
+            if (img.bgra && img.keyed) { // AzaharVR passthrough: premultiplied, no fringe
+                for (u32 x = 0; x < img.width; ++x) {
+                    const u32 p = src[x];
+                    row[x] = (p & 0xFF000000u) == 0
+                                 ? 0u
+                                 : ((p & 0x00FF0000u) >> 16) | (p & 0x0000FF00u) |
+                                       ((p & 0x000000FFu) << 16) | 0xFF000000u;
+                }
+            } else if (img.bgra) {
                 for (u32 x = 0; x < img.width; ++x) {
                     const u32 p = src[x];
                     row[x] = ((p & 0x00FF0000u) >> 16) | (p & 0x0000FF00u) |
@@ -1126,7 +1134,7 @@ bool AltXrRenderer::Present(const AltScreenImage& whole, const AltScreenImage& w
 
     // AzaharVR passthrough: See-Through Sky: the eyes' pictures' alpha is the mask
     const int see_through =
-        primary.keyed && primary.image == 0 && !has_overlay
+        primary.keyed && !has_overlay
             ? VideoCore::SeeThrough::PresentCode(
                   VideoCore::SeeThrough::CurrentMode(),
                   VideoCore::SeeThrough::g_key_color.load(std::memory_order_relaxed))

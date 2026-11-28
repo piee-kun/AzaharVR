@@ -6,6 +6,7 @@
 #include "frame_cores/nds_stereo_renderer.h"
 
 #include <algorithm>
+#include <bit>
 #include <array>
 #include <cstddef>
 #include <cstring>
@@ -16,6 +17,7 @@
 #include "NDS.h"
 
 #include "frame_cores/nds_stereo_3d.h"
+#include "video_core/vr_see_through.h" // AzaharVR passthrough
 
 namespace FrameCores {
 namespace {
@@ -109,6 +111,34 @@ template struct Opened<&melonDS::SoftRenderer2D::OBJLine, SpritesTag>;
 template struct Opened<&melonDS::SoftRenderer::Output2D, OutputTag>;
 template struct Opened<&melonDS::SoftRenderer2D::ColorComposite, CompositeTag>;
 
+/// AzaharVR passthrough: See-Through Sky: which of a line's pixels (`drawn`: BGOBJLine, its top
+/// half) are its backmost layer, 1 a pixel: the backdrop, and a background at the farthest priority
+/// of the line's backgrounds where one at a nearer priority is on too (3D in BG0 counts, but is
+/// never keyed; sprites never are).
+void KeyLine(const melonDS::GPU2D& engine, const u32* drawn, u8* keys) {
+    int farthest = -1;
+    int nearest = 4;
+    for (int bg = 0; bg < 4; ++bg) {
+        if ((engine.LayerEnable & (1u << bg)) != 0) {
+            const int priority = engine.BGCnt[bg] & 3;
+            farthest = std::max(farthest, priority);
+            nearest = std::min(nearest, priority);
+        }
+    }
+    const int key_priority = farthest > nearest ? farthest : -1;
+    for (int x = 0; x < static_cast<int>(kWidth); ++x) {
+        const u32 flags = drawn[x] >> 24; // BLDCNT's bits: BG0-3, OBJ 0x10, backdrop 0x20
+        if ((flags & 0xD0) != 0) {        // sprites, 3D
+            keys[x] = 0;
+        } else if ((flags & 0x0F) == 0) {
+            keys[x] = (flags & 0x20) != 0 ? 1 : 0;
+        } else {
+            const int bg = std::countr_zero(flags & 0x0Fu);
+            keys[x] = key_priority >= 0 && (engine.BGCnt[bg] & 3) == key_priority ? 1 : 0;
+        }
+    }
+}
+
 /// An eye's 2D, without what the game has beyond its picture's edge (nds_depth.h, kCutsEdge).
 class Eye2D final : public melonDS::SoftRenderer2D {
 public:
@@ -133,21 +163,35 @@ public:
 
     void DrawScanline(u32 line) override {
         SoftRenderer2D::DrawScanline(line);
+        u8* const keys = keyed && line < static_cast<u32>(kLines) ? keyed + line * kWidth : nullptr;
+        if (keys) {
+            std::memset(keys, 0, kWidth);
+        }
         if (!GPU2D.Enabled || GPU2D.ForcedBlank) {
             return; // no layers
         }
         const u32* const drawn = this->*Open(LineTag{});
         u32* const out = (parent.*Open(OutputTag{}))[GPU2D.Num];
+        if (keys && ((GPU2D.DispCnt >> 16) & 3) == 1) { // AzaharVR passthrough: its layers shown
+            KeyLine(GPU2D, drawn, keys);
+        }
         for (int x = columns.begin; x < columns.end; ++x) {
             const u32 top = drawn[x];
             const u32 under = drawn[x + kWidth];
             if (IsBeyond(top, x)) {
                 out[x] = 0xFF000000;
+                if (keys) {
+                    keys[x] = 1; // AzaharVR passthrough: nothing there
+                }
             } else if (IsBeyond(under, x)) {
                 out[x] = (this->*Open(CompositeTag{}))(x, top, under & 0xFF000000);
             }
         }
     }
+
+    /// AzaharVR passthrough: See-Through Sky: where it is drawn, the line's pixels that are its
+    /// backmost layer, 1 a pixel (else 0); none while null.
+    u8* keyed = nullptr;
 
 private:
     bool IsBeyond(u32 pixel, int x) const {
@@ -168,6 +212,8 @@ public:
         Rend3D = std::make_unique<NdsEye3D>(GPU.GPU3D, *this, eye);
         Rend2D_A = std::make_unique<Eye2D>(GPU.GPU2D_A, *this);
         Rend2D_B = std::make_unique<Eye2D>(GPU.GPU2D_B, *this);
+        static_cast<Eye2D&>(*Rend2D_A).keyed = keyed[0].data(); // AzaharVR passthrough
+        static_cast<Eye2D&>(*Rend2D_B).keyed = keyed[1].data();
         Reset(); // its buffers start undefined
     }
 
@@ -195,6 +241,8 @@ private:
     friend class StereoSoft;
     const NdsDepth::Eye eye;
     NdsDepth::LayerShifts layers{};
+    /// AzaharVR passthrough: Eye2D::keyed of engines A and B.
+    std::array<std::array<u8, kWidth * kLines>, 2> keyed{};
 };
 
 StereoSoft::StereoSoft(melonDS::NDS& nds) : melonDS::SoftRenderer(nds) {}
@@ -363,9 +411,18 @@ void StereoSoft::EndFrame() {
         }
         screen.ready = drawn;
         if (drawn) {
+            const bool keying = Keyed(); // AzaharVR passthrough
             for (std::size_t i = 0; i < eyes.size(); ++i) {
                 const u32* mine = BackRow(*eyes[i], at, 0);
                 screen.pictures[i].assign(mine, mine + kPixels);
+                if (keying) {
+                    const auto& keys = eyes[i]->keyed[engine_a ? 0 : 1];
+                    for (std::size_t p = 0; p < kPixels; ++p) {
+                        if (keys[p] != 0) {
+                            screen.pictures[i][p] &= 0x00FFFFFFu;
+                        }
+                    }
+                }
             }
             screen.shift = depth.layers[3];
         }
@@ -485,9 +542,19 @@ void StereoSoft::DrawScanline(u32 line) {
 
     if (flat) {
         const int screen = a_on_top ? 0 : 1;
+        // AzaharVR passthrough: its keys are the game's own line's
+        std::array<u8, kWidth> keys{};
+        if (((GPU.GPU2D_A.DispCnt >> 16) & 3) == 1 && GPU.GPU2D_A.Enabled &&
+            !GPU.GPU2D_A.ForcedBlank) {
+            auto& own = static_cast<melonDS::SoftRenderer2D&>(*Rend2D_A);
+            KeyLine(GPU.GPU2D_A, own.*Open(LineTag{}), keys.data());
+        }
         for (const auto& eye : eyes) {
             std::memcpy(BackRow(*eye, screen, line), BackRow(*this, screen, line),
                         kWidth * sizeof(u32));
+            if (line < static_cast<u32>(kLines)) {
+                std::memcpy(eye->keyed[0].data() + line * kWidth, keys.data(), kWidth);
+            }
         }
     }
     if (!flat || draws[1]) {
@@ -495,6 +562,11 @@ void StereoSoft::DrawScanline(u32 line) {
     }
     lines.with_3d += draws[0] && has_3d && NdsDepth::LineShowsScene(GPU.GPU2D_A.DispCnt, bg0_on);
     ++lines.drawn;
+}
+
+bool StereoSoft::Keyed() const {
+    return HasEyes() &&
+           VideoCore::SeeThrough::CurrentMode() != VideoCore::SeeThrough::Mode::Off;
 }
 
 void StereoSoft::SwapBuffers() {

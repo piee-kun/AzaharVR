@@ -48,6 +48,9 @@ public:
     int Shift(int screen) const;
 
     NdsDepth::Lines LastLines() const;
+    /// AzaharVR passthrough: See-Through Sky: the Pictures' alpha is 0 on their backmost layer (the
+    /// backdrop, and the farthest backgrounds where nearer ones are on the line too).
+    bool Keyed() const;
 
     void Reset() override;
     void Stop() override;

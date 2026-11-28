@@ -46,6 +46,7 @@ namespace {
 #include "OpenGL_shaders/3DFinalPassFogFS.h"
 #include "OpenGL_shaders/3DRenderFS.h"
 #include "OpenGL_shaders/FinalPassFS.h"
+#include "OpenGL_shaders/FinalPassVS.h"
 } // namespace
 
 using FrameCores::NdsHires;
@@ -607,6 +608,35 @@ TEST_CASE("DS resolution: melonDS's shaders are those the eyes' edges are put in
     for (const char* source : {k2DSpriteFS, k3DRenderFS, k3DFinalPassFogFS, kFinalPassFS}) {
         std::string same = source;
         CHECK(Edge::Patch(same));
+        CHECK(same == source);
+    }
+}
+
+// AzaharVR passthrough: See-Through Sky's changes to melonDS's shaders (nds_gl_edge.h NdsGlSky)
+TEST_CASE("DS resolution: See-Through Sky is put in the compositor and the final pass",
+          "[frame_cores][passthrough]") {
+    namespace Sky = FrameCores::NdsGlSky;
+    struct Pair {
+        const char* vertex;
+        const char* fragment;
+        const char* mark;
+    };
+    const Pair pair = GENERATE(Pair{k2DCompositorVS, k2DCompositorFS, "SkyKeyed(mask1)"},
+                               Pair{kFinalPassVS, kFinalPassFS, "alpha_main);"});
+    std::string fragment = pair.fragment;
+    // After the edges', as the eyes have them
+    if (pair.fragment == std::string{k2DCompositorFS}) {
+        REQUIRE(FrameCores::NdsGlEdge::Patch(fragment));
+    }
+    REQUIRE(Sky::Patch(fragment));
+    CHECK(fragment.find(pair.mark) != std::string::npos);
+    std::string log;
+    const bool compiles = DsGl::Compiles(pair.vertex, fragment, log);
+    INFO(log);
+    CHECK(compiles);
+    for (const char* source : {k2DSpriteFS, k3DRenderFS, k3DClearFS}) {
+        std::string same = source;
+        CHECK(Sky::Patch(same));
         CHECK(same == source);
     }
 }
