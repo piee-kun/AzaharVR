@@ -34,6 +34,7 @@ const std::set<Id> kOthersOnly{
 const std::set<Id> kCommon{
     Id::CoreHeader,       Id::ImportSave,         Id::ScreenCurve,   Id::Background,
     Id::SeeThroughSky, // AzaharVR passthrough: Graphics (3DS; else under Layer Depth)
+    Id::MenuPausesGame, // AzaharVR
     Id::WindowScale,      Id::FaceButtons,        Id::ShowControllers,
     Id::ControllersInFront, Id::FastForwardSpeed, Id::FastForwardAudio,
     Id::MoreSettings,     Id::SwitchToFlat,       Id::HelpHeader,    Id::ReportProblem,
@@ -414,7 +415,7 @@ TEST_CASE("Core rows: a section's target keeps its own value", "[frame_xr][tabme
 namespace {
 std::vector<Id> General(bool saves = kAltAutosave) {
     std::vector<Id> ids{Id::Background, Id::WindowScale, Id::FastForwardSpeed,
-                        Id::FastForwardAudio};
+                        Id::FastForwardAudio, Id::MenuPausesGame};
     if (saves) {
         ids.insert(ids.end(),
                    {Id::SavesHeader, Id::Autosave, Id::AutosaveEvery, Id::AutosaveKeep});
@@ -535,7 +536,7 @@ TEST_CASE("Sections: what links to a row goes to it", "[frame_xr][tabmenu]") {
         const int before = RowsBefore(Id::SavesHeader, SettingsSection::General, m);
         REQUIRE(before < static_cast<int>(rows.size()));
         CHECK(rows[static_cast<std::size_t>(before)] == Id::SavesHeader);
-        CHECK(before == 4);
+        CHECK(before == 5); // AzaharVR: Menu Pauses Game before it
         Kit kit{1.0f};
         frame_xr::ui::Canvas canvas;
         TabMenu menu;

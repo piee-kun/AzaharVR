@@ -1150,7 +1150,9 @@ void VrUi::MenuFrame(Runtime& rt, const FrameInfo& info, const Input::InputFrame
         }
     }
     const bool window = menu_window; // AzaharFrame tabmenu: Azahar's window, else the menu
-    if (info.should_render && dim_chain.has_image) {
+    // AzaharVR: Menu Pauses Game off: the game plays on in full view
+    if (info.should_render && dim_chain.has_image &&
+        Settings::values.vr_menu_pauses_game.GetValue()) {
         Quad dim;
         dim.swapchain = dim_chain.handle;
         dim.image_rect = {{0, 0}, {static_cast<int32_t>(kDimSize), static_cast<int32_t>(kDimSize)}};
@@ -1273,7 +1275,7 @@ void VrUi::TabMenuFrame(Runtime& rt, const FrameInfo& info, const Input::InputFr
         move_screens_pending = true;
     }
     if (move_screens_pending) { // AzaharVR: from the next frame on
-        StartMoveScreens();
+        StartMoveScreens(std::exchange(move_screens_grip_start, false));
         return;
     }
     if (cursor) {
@@ -1304,7 +1306,22 @@ void VrUi::MoveMenuByGrip(const Input::InputFrame& in) {
                 continue;
             }
             const Input::Posef aim = in.hand[h].aim;
-            if (!Input::IntersectQuad(Input::RayFromPose(aim), quad).in_bounds) {
+            const Input::Ray ray = Input::RayFromPose(aim);
+            if (!Input::IntersectQuad(ray, quad).in_bounds) {
+                // A screen behind the menu: held as in a game, the menu away until let go.
+                const ScreenPlacement place = GetScreenPlacement();
+                const auto on = [&ray](const XrPosef& pose, const XrExtent2Df& size) {
+                    return Input::IntersectQuad(ray, {ToInput(pose), size.width * 1.1f,
+                                                      size.height * 1.1f, true})
+                        .in_bounds;
+                };
+                if (on(place.top_pose, place.top_size) ||
+                    on(place.bottom_pose, place.bottom_size)) {
+                    move_screens_pending = true;
+                    move_screens_grip_start = true;
+                    menu_grip_was = down;
+                    return;
+                }
                 continue;
             }
             menu_grab_hand = static_cast<int>(h);
@@ -3209,8 +3226,9 @@ void VrUi::GameFrame(Runtime& rt, const FrameInfo& info, const Input::InputFrame
 // drag, Detach Screens, grip + D-pad, both grips, the immersive screen's grab, the placement
 // saved on release), on MoveScreensInput's frame and with the bridge screens-only, so the game
 // gets nothing. B or Menu: the menu again, on the Position tab.
-void VrUi::StartMoveScreens() {
+void VrUi::StartMoveScreens(bool by_grip) {
     move_screens_pending = false;
+    move_screens_by_grip = by_grip;
     tab_menu.Close();
     bridge.Release();
     bridge_live = false;
@@ -3219,6 +3237,10 @@ void VrUi::StartMoveScreens() {
     move_input.Reset(); // the trigger that pressed the button, a grip, B or Menu held: let go first
     Immersive::SetMenuOpen(false); // the immersive screen on view, to be grabbed as in a game
     move_screens_mode = true;
+    if (by_grip) { // AzaharVR menugrab
+        LOG_INFO(Frontend, "xr: in-game menu: a grip holds a screen (the menu again when let go)");
+        return;
+    }
     ShowToastText(Input::kMoveScreensHint, ToastTime::Long);
     LOG_INFO(Frontend, "xr: Move Screens: the grips grab the screens (B or Menu to finish)");
 }
@@ -3230,6 +3252,7 @@ void VrUi::EndMoveScreens(bool to_menu) {
     }
     move_screens_mode = false;
     move_screens_pending = false;
+    const bool by_grip = std::exchange(move_screens_by_grip, false);
     if (normal_dragging) { // let go mid-move: saved as at a release
         normal_dragging = false;
         SavePlacement("moved");
@@ -3239,7 +3262,9 @@ void VrUi::EndMoveScreens(bool to_menu) {
     nudger.Reset();
     was_holding = false;
     move_input.Reset();
-    HideToastText(Input::kMoveScreensHint);
+    if (!by_grip) {
+        HideToastText(Input::kMoveScreensHint);
+    }
     if (to_menu) {
         Immersive::SetMenuOpen(true);
         menu_hold = {}; // Menu (or B) is held: the menu shows, a new hold closes it
@@ -3251,10 +3276,24 @@ void VrUi::EndMoveScreens(bool to_menu) {
 void VrUi::MoveScreensFrame(Runtime& rt, const FrameInfo& info, const Input::InputFrame& in,
                             bool have_input, std::vector<Quad>& layers) {
     Input::InputFrame move_in = in;
-    const bool finish = have_input && move_input.Filter(move_in, bridge.drag_hand());
-    if (finish || !bridge.pc().active()) {
-        EndMoveScreens(true);
-        return;
+    if (move_screens_by_grip) { // AzaharVR menugrab: the grips alone, until both are let go
+        if (have_input && in.hand[0].grip <= Immersive::Layout::kGripRelease &&
+            in.hand[1].grip <= Immersive::Layout::kGripRelease) {
+            EndMoveScreens(true);
+            return;
+        }
+        move_in.a = move_in.b = move_in.x = move_in.y = move_in.menu = move_in.view = false;
+        for (auto& hand : move_in.hand) {
+            hand.trigger = 0.0f;
+            hand.bumper = false;
+            hand.stick_click = false;
+        }
+    } else {
+        const bool finish = have_input && move_input.Filter(move_in, bridge.drag_hand());
+        if (finish || !bridge.pc().active()) {
+            EndMoveScreens(true);
+            return;
+        }
     }
     mirror.Hide();
     keyboard.Hide();

@@ -294,6 +294,8 @@ MenuSetting SettingOf(Id id) {
         return MenuSetting::MotionClarityImmersive;
     case Id::MotionClarityNormal: // AzaharFrame fixa
         return MenuSetting::MotionClarityNormal;
+    case Id::MenuPausesGame: // AzaharVR
+        return MenuSetting::MenuPausesGame;
     case Id::MatchBottom: // AzaharFrame fixa
     case Id::MatchBottomNormal:
         return MenuSetting::MatchBottom;
@@ -1252,6 +1254,7 @@ void MenuPanel::BuildModel(const Host& host) {
     m.controls_page = controls_page;
     m.scope = scope;
     m.background = static_cast<int>(std::min<u32>(v.vr_background.GetValue(), 2));
+    m.menu_pauses_game = v.vr_menu_pauses_game.GetValue(); // AzaharVR
     m.passthrough_ok = host.passthrough_ok;                    // AzaharVR passthrough
     m.key_color = static_cast<int>(std::min<u32>(v.vr_chroma_key_color.GetValue(), 2));
     m.see_through_sky = v.vr_see_through_sky.GetValue();
@@ -2281,6 +2284,10 @@ void MenuPanel::SetSetting(Id id, int value, Host& host) {
                  panel ? ", Primary Screen as Panel with it" : "");
         return; // sent above
     }
+    case Id::MenuPausesGame: // AzaharVR: global; the game pauses or plays from the next opening
+        Apply(v.vr_menu_pauses_game, value != 0, false);
+        r.setting = MenuSetting::MenuPausesGame;
+        break;
     case Id::MotionClarityNormal: // AzaharFrame fixa: the Off and Wide modes', live
         if (value != 0 && !v.vr_motion_clarity_normal.GetValue()) {
             ShowToastText(Immersive::Names::kMotionClarityImmersiveToast, ToastTime::Long);
@@ -3219,6 +3226,9 @@ void MenuPanel::Click(Target t, Host& host) {
         break;
     case Id::MotionClarityNormal: // AzaharFrame fixa
         SetSetting(t.id, model.motion_clarity_normal ? 0 : 1, host);
+        break;
+    case Id::MenuPausesGame: // AzaharVR
+        SetSetting(t.id, model.menu_pauses_game ? 0 : 1, host);
         break;
     case Id::MatchBottom: // AzaharFrame fixa
     case Id::MatchBottomNormal:

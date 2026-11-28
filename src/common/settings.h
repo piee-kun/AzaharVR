@@ -1013,6 +1013,8 @@ struct Values {
     // room, when the runtime offers it), 2 = Chroma Key (AzaharVR passthrough: a solid key
     // colour for Virtual Desktop or OBS). Read every frame (frame_xr/hud.h).
     SwitchableSetting<u32, true> vr_background{0, 0, 2, "vr_background"};
+    // AzaharVR: the in-game menu pauses the game (global); off: it plays on under the menu
+    SwitchableSetting<bool> vr_menu_pauses_game{true, "vr_menu_pauses_game"};
     // AzaharVR passthrough: Chroma Key's colour (global only): 0 = Green, 1 = Blue, 2 = Magenta
     // (video_core/vr_see_through.h KeyColor).
     SwitchableSetting<u32, true> vr_chroma_key_color{0, 0, 2, "vr_chroma_key_color"};

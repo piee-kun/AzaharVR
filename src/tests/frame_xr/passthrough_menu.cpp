@@ -69,3 +69,10 @@ TEST_CASE("Passthrough: the rows, their words and locks", "[passthrough]") {
     CHECK(has(SettingsSection::Graphics, Id::SeeThroughSky)); // in every mode
     CHECK_FALSE(has(SettingsSection::Immersive, Id::SeeThroughSky));
 }
+
+TEST_CASE("Menu Pauses Game: a global switch in General", "[frame_xr]") {
+    CHECK(LabelFor(Id::MenuPausesGame) == "Menu Pauses Game");
+    CHECK(ExplainFor(Id::MenuPausesGame).starts_with("Off: the game keeps running"));
+    CHECK_FALSE(PerGameSetting(Id::MenuPausesGame));
+    CHECK(SectionOf(Id::MenuPausesGame) == SettingsSection::General);
+}

@@ -331,6 +331,7 @@ enum class MenuSetting {
     ShowStats,
     StatsPosition, ///< AzaharFrame statspos: `value` 0 In Front, 1 On Wrist
     Background, ///< `value` 0 Black, 1 Passthrough, 2 Chroma Key (vr_background)
+    MenuPausesGame, ///< AzaharVR: `value` 0 Off, 1 On (vr_menu_pauses_game, global)
     FaceButtons,
     MotionControls,
     ShowControllers,
