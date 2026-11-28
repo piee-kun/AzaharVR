@@ -469,6 +469,12 @@ constexpr bool LineShowsScene(uint32_t dispcnt, bool bg0_on) {
     return (dispcnt & (1u << 3)) != 0 && bg0_on;
 }
 
+/// DISPCAPCNT reads Source A's 3D-only path (dstmode != 1 and bit 24 set), which uses the 3D
+/// renderer's output even when BG0 is off in DISPCNT.
+constexpr bool Captures3D(uint32_t capture_cnt) {
+    return ((capture_cnt >> 29) & 3u) != 1u && (capture_cnt & (1u << 24)) != 0;
+}
+
 /// Engine A's line is the same in both eyes: a display mode without layers (off, VRAM or memory
 /// display), or the scene in BG0 without a right eye's scene to go with it (the whole line is the
 /// left eye's then, layers too, so that nothing stands behind a scene that is on the screen).
