@@ -2,7 +2,7 @@
 
 ## 1.4.2 (November 2026)
 
-Passthrough now works correctly on the Steam Frame. Improved 3D **Layer Depth** with more customization, and quick, accessible side-by-side (SBS) 3D, Half and Full, for flat-screen windows.
+Passthrough now works correctly on the Steam Frame. Improved 3D **Layer Depth** with more customization, and quick, accessible side-by-side (SBS) 3D, Half and Full, for flat-screen windows. GBA games get widescreen patches and more Two Screens games.
 
 ### Passthrough and Chroma Key
 
@@ -18,6 +18,14 @@ Passthrough now works correctly on the Steam Frame. Improved 3D **Layer Depth** 
 - GBA sprites sit at the depth of their own layer, as on the DS.
 - No more thin black lines between tiles that move apart, in GBA and DS games.
 - **3D Depth**, for DS games under **Layer Depth**: 0 to 100%. Sets the stereoscopic 3D of 3D DS games on its own, without raising **Layer Depth**.
+- **Depth Edges**: **Black** (as before), **Stretch**, **Crop** or **Overscan**, for the edges **Layer Depth** leaves at the sides.
+- Fixed: DS games over 1x lost a background drawn from a screen capture, as in The Wizard of Oz, whose sky turned magenta.
+
+### GBA
+
+- GBA DS 1.6.5: Two Screens for more games, including DK: King of Swing, Mario Party Advance, Mario Pinball Land, Shantae Advance: Risky Revolution and WarioWare: Twisted!
+- Widescreen patches: a game with a GBA DS widescreen patch plays at 16:9, 16:10 or 4:3, without Layer Depth. Put the patch beside the ROM.
+- PokeDaisy updated, with more ROM hacks, including Too Many Types 2 and Heart and Soul. Its HUD now follows **Internal Resolution**.
 
 ### Flat Window
 
