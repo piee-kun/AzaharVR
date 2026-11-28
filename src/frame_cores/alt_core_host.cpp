@@ -1343,6 +1343,13 @@ void AltCoreHost::SetDepthOn(uint32_t screens, bool by_slot) {
     }
 }
 
+void AltCoreHost::SetDs3dDepth(uint32_t pct) {
+    std::lock_guard lock(impl->core_mutex);
+    if (impl->core) {
+        impl->core->SetDs3dDepth(pct);
+    }
+}
+
 void AltCoreHost::TurnPage() {
     std::lock_guard lock(impl->core_mutex);
     if (impl->core) {

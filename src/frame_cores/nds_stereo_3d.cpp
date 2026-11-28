@@ -156,7 +156,7 @@ NdsDepth::SceneShift NdsEye3D::Prepare(const NdsDepth::Depth& depth, int screen,
     far_shift = NdsDepth::EyeShift(room.farthest, eye);
     left_end = eye == NdsDepth::Eye::Right || depth.layers[3] < 0;
     Scene();
-    const NdsDepth::SceneShift shift = NdsDepth::MakeScene(room, view);
+    const NdsDepth::SceneShift shift = NdsDepth::MakeScene(room, view, depth.scene_depth);
     FillScene(shift);
     return shift;
 }

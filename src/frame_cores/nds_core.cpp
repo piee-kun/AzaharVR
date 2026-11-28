@@ -267,7 +267,8 @@ struct NdsCore::Impl {
         }
         const bool inverted = Common::LayerDepth::Get().inverted.load(std::memory_order_relaxed);
         return NdsDepth::MakeDepth(opts.layer_depth, max_layer_shift, inverted, depth_convergence,
-                                   NdsDepth::MakeScreens(ScreensOn(), depth_on_secondary));
+                                   NdsDepth::MakeScreens(ScreensOn(), depth_on_secondary),
+                                   opts.ds_3d_depth);
     }
 
     /// Between frames.
@@ -1119,6 +1120,10 @@ void NdsCore::SetDepthOn(uint32_t screens, bool by_slot) {
 
 void NdsCore::SetDepthOnSecondary(bool on) {
     impl->depth_on_secondary = on;
+}
+
+void NdsCore::SetDs3dDepth(uint32_t pct) {
+    impl->opts.ds_3d_depth = std::min<uint32_t>(pct, 100u);
 }
 
 NdsDepth::Lines NdsCore::DepthLines() const {

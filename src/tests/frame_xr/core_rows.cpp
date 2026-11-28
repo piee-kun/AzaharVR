@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 #include <catch2/catch_test_macros.hpp>
+#include "common/layer_depth.h"
 #include "frame_xr/input/screen_rig.h"
 #include "frame_xr/menu/core_rows.h"
 #include "frame_xr/menu/tab_menu.h"
@@ -26,7 +27,8 @@ const std::set<Id> kOthersOnly{
     Id::RunIndoors,      Id::WildEncounters,   Id::ReusableTms,   Id::InstantText,
     Id::TradeEvolutions, Id::PokeHud,          Id::PokeDarkMode,  Id::BattleInfo,
     Id::BattleHints,     Id::OneTapMoves,      Id::BattleStyle,   Id::QuickMenuStyle,
-    Id::LayerDepth,      Id::InvertDepth,      Id::DepthOn,       Id::DepthFollows};
+    Id::LayerDepth,      Id::Ds3dDepth,        Id::InvertDepth,   Id::DepthOn,
+    Id::DepthFollows};
 
 /// Every console's.
 const std::set<Id> kCommon{
@@ -833,7 +835,7 @@ TEST_CASE("Core rows: Layer Depth", "[frame_xr][tabmenu]") {
     CHECK(PerGameSetting(Id::LayerDepth));
     const SliderRange range = SliderFor(Id::LayerDepth);
     CHECK(range.min == 0.0f);
-    CHECK(range.max == 3.0f);
+    CHECK(range.max == static_cast<float>(Common::LayerDepth::kMaxLevel));
     CHECK(range.step == 1.0f);
 }
 
@@ -854,6 +856,7 @@ TEST_CASE("Core rows: Invert Depth goes with Layer Depth", "[frame_xr][tabmenu]"
 }
 
 TEST_CASE("Core rows: Depth On is the DS's, with Layer Depth", "[frame_xr][tabmenu]") {
+    CHECK(LabelFor(Id::Ds3dDepth) == "3D Depth");
     CHECK(LabelFor(Id::DepthOn) == "Depth On");
     CHECK(LabelFor(Id::DepthFollows) == "Depth Follows");
     CHECK(DepthOnOptions(false) ==
@@ -862,15 +865,17 @@ TEST_CASE("Core rows: Depth On is the DS's, with Layer Depth", "[frame_xr][tabme
           std::vector<std::string>{"Both Screens", "Primary Screen", "Secondary Screen"});
     CHECK(OptionsFor(Id::DepthFollows) ==
           std::vector<std::string>{"DS Screens", "Primary & Secondary"});
+    CHECK(PerGameSetting(Id::Ds3dDepth));
     CHECK(PerGameSetting(Id::DepthOn));
     CHECK(PerGameSetting(Id::DepthFollows));
+    CHECK(SectionOf(Id::Ds3dDepth) == SettingsSection::Graphics);
     CHECK(SectionOf(Id::DepthOn) == SettingsSection::Graphics);
     CHECK(SectionOf(Id::DepthFollows) == SettingsSection::Graphics);
     for (CoreCaps core : {CoreCaps::ForGBA(), CoreCaps::ForGB(), CoreCaps::ForNDS(),
                           CoreCaps::ForNDS(true), CoreCaps::ForN3DS()}) {
         const bool ds = Common::AltCore::IsDs(core.kind);
         core.layer_depth = !Is3ds(core);
-        for (const Id id : {Id::DepthOn, Id::DepthFollows}) {
+        for (const Id id : {Id::Ds3dDepth, Id::DepthOn, Id::DepthFollows}) {
             core.depth_per_screen = false;
             CHECK(!RowApplies(id, core));
             core.depth_per_screen = ds; // as NdsCore says it

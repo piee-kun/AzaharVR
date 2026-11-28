@@ -161,6 +161,9 @@ bool WithSetting(Menu::Id id, F&& f) {
     case Id::LayerDepth:
         f(Settings::RunningGraphics().layer_depth);
         return true;
+    case Id::Ds3dDepth:
+        f(Settings::RunningGraphics().ds_3d_depth);
+        return true;
     case Id::InvertDepth:
         f(Settings::RunningGraphics().invert_depth);
         return true;

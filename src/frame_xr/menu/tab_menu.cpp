@@ -176,6 +176,9 @@ std::string SliderText(Id id, float value) {
     if (id == Id::LayerDepth && value < 0.5f) {
         return "Off";
     }
+    if (id == Id::Ds3dDepth) {
+        return Format("%.0f%%", value);
+    }
     if (id == Id::KiuMarkerSize && value < 17.5f) { // AzaharVR: Markers' Off
         return "Off";
     }
@@ -588,10 +591,16 @@ std::vector<Row> AllRowsFor(Tab tab, const MenuModel& m, SettingsSection section
             const SliderRange lr = SliderFor(Id::LayerDepth);
             const float lv = std::clamp(static_cast<float>(m.layer_depth), lr.min, lr.max);
             layers.t = (lv - lr.min) / (lr.max - lr.min);
-            layers.stops = 3;
+            layers.stops = static_cast<int>(Common::LayerDepth::kMaxLevel);
             layers.value = SliderText(Id::LayerDepth, lv);
             rows.push_back(layers);
             if (m.layer_depth > 0) { // drops down under it, as Match Bottom Screen's
+                Row ds3d = row(Id::Ds3dDepth, RowKind::Slider);
+                const SliderRange dr = SliderFor(Id::Ds3dDepth);
+                const float dv = std::clamp(static_cast<float>(m.ds_3d_depth), dr.min, dr.max);
+                ds3d.t = (dv - dr.min) / (dr.max - dr.min);
+                ds3d.value = SliderText(Id::Ds3dDepth, dv);
+                rows.push_back(ds3d);
                 rows.push_back(row(Id::DepthOn, RowKind::Segmented, std::clamp(m.depth_on, 0, 2)));
                 rows.push_back(row(Id::DepthFollows, RowKind::Segmented, m.depth_by_slot ? 1 : 0));
                 rows.push_back(row(Id::InvertDepth, RowKind::Switch, 0, m.invert_depth));
@@ -823,6 +832,7 @@ SettingsSection SectionOf(Id id) {
     case Id::DynamicResolution:
     case Id::TextureFilter:
     case Id::LayerDepth: // AzaharVR
+    case Id::Ds3dDepth:
     case Id::InvertDepth:
     case Id::DepthOn:
     case Id::DepthFollows:
@@ -1026,6 +1036,7 @@ bool PerGameSetting(Id id) {
     case Id::MapRefresh:
     case Id::ScreenGap:
     case Id::LayerDepth:
+    case Id::Ds3dDepth:
     case Id::InvertDepth:
     case Id::DepthOn:
     case Id::DepthFollows:
@@ -2047,6 +2058,8 @@ std::string LabelFor(Id id) {
         return "Quick Menu";
     case Id::LayerDepth:
         return "Layer Depth";
+    case Id::Ds3dDepth:
+        return "3D Depth";
     case Id::InvertDepth:
         return "Invert Depth";
     case Id::DepthOn:
@@ -2174,6 +2187,8 @@ std::string ExplainFor(Id id) {
     case Id::SeeThroughSky:
         return "Shows the Background where the game draws only its sky, so its world sits in "
                "your room.";
+    case Id::Ds3dDepth:
+        return "Strength of stereoscopic 3D in DS 3D scenes.";
     case Id::FaceButtons:
         return "How A, B, X and Y map to the 3DS.";
     case Id::ControllerType: // AzaharVR pchelp
@@ -2609,6 +2624,9 @@ SliderRange SliderFor(Id id) {
     }
     if (id == Id::LayerDepth) {
         return {0.0f, static_cast<float>(Common::LayerDepth::kMaxLevel), 1.0f};
+    }
+    if (id == Id::Ds3dDepth) {
+        return {0.0f, 100.0f, 5.0f};
     }
     return {};
 }

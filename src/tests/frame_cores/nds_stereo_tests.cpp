@@ -728,6 +728,19 @@ TEST_CASE("NDS Layer Depth: polygons that face the camera", "[frame_cores]") {
         CHECK(behind.w > 4000 * kOneW);
     }
 
+    SECTION("3D Depth percentage scales scene strength cleanly") {
+        const SceneRoom room{0, 0, 9};
+        const SceneView view{4 * kOneW, 0};
+        const SceneShift full = MakeScene(room, view, 100);
+        const SceneShift half = MakeScene(room, view, 50);
+        const SceneShift flat = MakeScene(room, view, 0);
+        CHECK(full.strength == 9 * 16);
+        CHECK(half.strength == full.strength / 2);
+        CHECK(flat.strength == 0);
+        CHECK(VertexShift(flat, 8 * kOneW) == room.base);
+        CHECK(VertexShift(half, 8 * kOneW) < VertexShift(full, 8 * kOneW));
+    }
+
     SECTION("in a w-buffer the w is the depth") {
         CHECK(place(1023 * kOneW, 1023 * kOneW, true) == kWorld);
         CHECK(place(kOneW, kOneW, true) == PolygonPlace{false, kNearestW, false}); // orthographic

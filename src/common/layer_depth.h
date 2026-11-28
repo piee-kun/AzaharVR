@@ -14,7 +14,7 @@
 
 namespace Common::LayerDepth {
 
-constexpr uint32_t kMaxLevel = 3;
+constexpr uint32_t kMaxLevel = 6;
 /// No headset to look outwards in.
 constexpr float kNoLimit = 1.0f;
 /// While the screen's size is not known yet: every layer is on it.

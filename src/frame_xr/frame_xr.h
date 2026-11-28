@@ -485,7 +485,8 @@ enum class MenuSetting {
     RotatePages, ///< `value`: 0 Off, 1 On (gba_rotate_pages), per game too, as the next
     MapRefresh,  ///< `value`: an index of Common::AltCore::kMapRefreshFrames (gba_map_refresh)
     ScreenGap,   ///< `value`: degrees, 0 to 20 (vr_screen_gap), per game too
-    LayerDepth,  ///< `value`: 0 to 3 (layer_depth), per game too
+    LayerDepth,  ///< `value`: 0 to kMaxLevel (layer_depth), per game too
+    Ds3dDepth,   ///< `value`: 0 to 100 % (ds_3d_depth), per game too (DS games)
     InvertDepth, ///< `value`: 0 Off, 1 On (invert_depth), per game too
     DepthOn,     ///< `value`: 0 both screens, 1 top, 2 bottom (ds_depth_on), per game too
     DepthFollows, ///< `value`: 0 the DS's screens, 1 the slots (ds_depth_by_slot), per game too

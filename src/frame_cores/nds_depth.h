@@ -216,10 +216,16 @@ struct SceneView {
 };
 
 /// A view's depth fills its room: a town seen from high up is at w 480 to 720, and the formula's
-/// far end is at infinity. At most four times as deep as it is.
-constexpr SceneShift MakeScene(const SceneRoom& room, const SceneView& view) {
+/// far end is at infinity. At most four times as deep as it is. `depth_pct` (0 to 100) scales the
+/// 3D scene's stereo separation within its room.
+constexpr SceneShift MakeScene(const SceneRoom& room, const SceneView& view,
+                               uint32_t depth_pct = 100) {
+    if (depth_pct == 0) {
+        return {0, view.convergence, room.base, room.base, room.base};
+    }
     constexpr int64_t kMost = 4;
-    const int64_t full = int64_t{room.farthest - room.base} * 16;
+    const uint32_t pct = std::min<uint32_t>(depth_pct, 100u);
+    const int64_t full = int64_t{room.farthest - room.base} * 16 * pct / 100;
     int64_t strength = full;
     if (view.far > 0) {
         const int64_t span = int64_t{view.far} - view.convergence;
@@ -715,14 +721,16 @@ struct Depth {
     Screens screens{};
     LayerShifts layers{};
     int32_t convergence = 0; ///< a fixed one for the game; 0: the scene's own view (ViewTrack)
+    uint32_t scene_depth = 100; ///< 3D scene depth strength (0 to 100 %)
     constexpr bool operator==(const Depth&) const = default;
 };
 
-/// The one place that turns the level (0 to 3), the limit from the IPD and the screen's width
-/// (Common::LayerDepth::MaxShift), Invert Depth and a game's fixed convergence, if it has one, into
-/// shifts.
+/// The one place that turns the level (0 to kMaxLevel), the limit from the IPD and the screen's
+/// width (Common::LayerDepth::MaxShift), Invert Depth, a game's fixed convergence (if any), and
+/// the 3D scene depth percentage into shifts.
 constexpr Depth MakeDepth(uint32_t level, float max_shift, bool inverted = false,
-                          int32_t convergence = 0, Screens screens = {}) {
+                          int32_t convergence = 0, Screens screens = {},
+                          uint32_t scene_depth = 100) {
     Depth depth;
     depth.on = level > 0 && max_shift > 0.0f && screens.Any();
     if (depth.on) {
@@ -732,6 +740,7 @@ constexpr Depth MakeDepth(uint32_t level, float max_shift, bool inverted = false
                 Common::LayerDepth::LayerShift(level, priority, 3, kWidth, max_shift), inverted);
         }
         depth.convergence = convergence;
+        depth.scene_depth = std::min<uint32_t>(scene_depth, 100u);
     }
     return depth;
 }

@@ -68,6 +68,7 @@ constexpr Rule kRules[] = {
     {Id::GbaDsHeader, Need::GbaDsGroup},
     {Id::PokeDaisyHeader, Need::PokeDaisyGroup},
     {Id::LayerDepth, Need::LayerDepth},
+    {Id::Ds3dDepth, Need::DepthPerScreen},
     {Id::DepthOn, Need::DepthPerScreen},
     {Id::DepthFollows, Need::DepthPerScreen},
     {Id::InvertDepth, Need::LayerDepth},
