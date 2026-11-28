@@ -228,7 +228,7 @@ The keyboard is the one from my Moonlight XR. It hangs under the window and type
 
 ## The in-game menu
 
-Hold **Menu** for 1 second in a game. The game pauses, its screens dim, and the menu shows in front of them, with seven tabs down its left side:
+Hold **Menu** for 1 second in a game. The game pauses and its screens dim (with **Menu Pauses Game** off, in **Settings** > **General**, it plays on in full view), and the menu shows in front of them, with seven tabs down its left side:
 
 - **Main**: **Continue**, **Quick Save**, **Quick Load**, **Screenshot**, **Save State** and **Load State** (10 slots each, with the time each was saved; a state from another version shows **From** and its version, dimmed, and asks before it loads), **Restart**, **Azahar's Window**, **Switch to Flat** and **Close Game**. **Load State** also has the **Autosave** card above the slots: tap it to load the newest autosave, or, when the game keeps more than one, to pick one from the list. After a slot or an autosave loads, **Undo Load** at the bottom goes back to the moment before. With Autosave off, the card's **Settings** goes to the Saves rows.
 - **Position**: **Reset Position**, **Swap Screens**, **Screen Layout**, **Hide Secondary Screen**, **Detach Screens**, **Screen Shape**, **Screen Curve** and the **Immersive Offset**.
@@ -240,7 +240,7 @@ Hold **Menu** for 1 second in a game. The game pauses, its screens dim, and the 
 
 Point and pull the trigger or press **A**. Either stick scrolls a long list, faster the further you push it and the longer you hold it; a quick tap moves one row. You can also hold the trigger on a list and drag it, or grab the scrollbar on the right and drag it, or click above or below it to jump a page. Rest the beam on a setting for a moment to see what it does. **Hide Secondary Screen** applies the next time the game starts; the rest apply at once.
 
-On the Steam Frame, point at the menu and hold a grip to move it. It stays where you let go until it closes.
+On the Steam Frame, point at the menu and hold a grip to move it; it stays where you let go until it closes. Grip a screen instead to move the screens, as in a game: the menu steps aside until you let go.
 
 **Azahar's Window** shows the window itself, with the same controls as above, for everything else: the game's **Properties**, the **Emulation** menu and any dialog, which also brings the window up by itself. Press **B** with nothing open there to go back to the menu.
 

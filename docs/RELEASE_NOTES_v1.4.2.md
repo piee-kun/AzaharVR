@@ -21,9 +21,10 @@ Passthrough works on the Steam Frame again, and a game's sky can show your room.
 
 - A **2D** / **SBS** / **SBS Full** button next to **VR** switches side-by-side 3D. DS, GBA and Game Boy games show their **Layer Depth** in it, which turns on if it was off.
 
-## Steam Frame
+## In-Game Menu
 
-- Point at the in-game menu and hold a grip to move it. It stays where you let go until it closes.
+- **Menu Pauses Game**, in **Settings** > **General**: turn it off and the game keeps running under the menu, so you see changes as you make them.
+- Steam Frame: while the menu is open, point at it and hold a grip to move it, or grip a screen to move the screens as in a game.
 
 ## Download
 
