@@ -262,6 +262,39 @@ QPushButton* g_frame_vr_button = nullptr;
 // AzaharFrame polish: its partner in VR, "FLAT", in the same place (right of Volume) while
 // Azahar's window shows in the headset; the in-game menu's Switch to Flat does the same.
 QPushButton* g_frame_flat_button = nullptr;
+// Flat-screen stereoscopic 3D toggle (cycles 2D -> SBS -> SBS FULL), shown only while flat.
+QPushButton* g_frame_sbs_button = nullptr;
+void UpdateFrameSbsButton() {
+    if (!g_frame_sbs_button) {
+        return;
+    }
+    const bool in_vr = FrameXr::IsStarted() && FrameXr::WantsVr() && FrameXr::VrShowing();
+    const bool show = !in_vr;
+    g_frame_sbs_button->setVisible(show);
+    g_frame_sbs_button->setEnabled(show);
+    const auto mode = Settings::values.render_3d.GetValue();
+    switch (mode) {
+    case Settings::StereoRenderOption::SideBySide:
+        g_frame_sbs_button->setText(QStringLiteral("SBS"));
+        g_frame_sbs_button->setStyleSheet(
+            QStringLiteral("QPushButton { font-weight: bold; color: #1a9fff; }"));
+        break;
+    case Settings::StereoRenderOption::SideBySideFull:
+        g_frame_sbs_button->setText(QStringLiteral("SBS FULL"));
+        g_frame_sbs_button->setStyleSheet(
+            QStringLiteral("QPushButton { font-weight: bold; color: #1a9fff; }"));
+        break;
+    case Settings::StereoRenderOption::Off:
+        g_frame_sbs_button->setText(QStringLiteral("2D"));
+        g_frame_sbs_button->setStyleSheet(QStringLiteral("QPushButton { font-weight: bold; }"));
+        break;
+    default:
+        g_frame_sbs_button->setText(QStringLiteral("3D"));
+        g_frame_sbs_button->setStyleSheet(
+            QStringLiteral("QPushButton { font-weight: bold; color: #1a9fff; }"));
+        break;
+    }
+}
 void UpdateFrameVrButton() {
     if (g_frame_vr_button) {
         // AzaharVR: on a PC also without OpenXR: it then starts the app again in VR.
@@ -275,6 +308,7 @@ void UpdateFrameVrButton() {
         g_frame_flat_button->setVisible(show);
         g_frame_flat_button->setEnabled(show);
     }
+    UpdateFrameSbsButton();
 }
 // AzaharVR: PC: why VR could not start, for the player.
 QString FrameVrProblemText(FrameXr::StartProblem problem) {
@@ -2731,6 +2765,34 @@ void GMainWindow::InitializeWidgets() {
         }
     });
     statusBar()->insertPermanentWidget(3, g_frame_flat_button);
+    g_frame_sbs_button = new QPushButton(QStringLiteral("2D"));
+    g_frame_sbs_button->setObjectName(QStringLiteral("GraphicsAPIStatusBarButton"));
+    g_frame_sbs_button->setFocusPolicy(Qt::NoFocus);
+    g_frame_sbs_button->setToolTip(
+        tr("Stereoscopic 3D Mode (cycles 2D / Side by Side / Side by Side Full Width)"));
+    connect(g_frame_sbs_button, &QPushButton::clicked, this, [this] {
+        const auto current = Settings::values.render_3d.GetValue();
+        Settings::StereoRenderOption next = Settings::StereoRenderOption::Off;
+        if (current == Settings::StereoRenderOption::Off) {
+            next = Settings::StereoRenderOption::SideBySide;
+        } else if (current == Settings::StereoRenderOption::SideBySide) {
+            next = Settings::StereoRenderOption::SideBySideFull;
+        }
+        Settings::values.render_3d.SetValue(next);
+        if (next != Settings::StereoRenderOption::Off &&
+            Settings::values.factor_3d.GetValue() == 0) {
+            Settings::values.factor_3d.SetValue(50);
+        }
+        system.ApplySettings();
+        if (render_window) {
+            render_window->UpdateCurrentFramebufferLayout(render_window->width(),
+                                                          render_window->height());
+        }
+        config->Save();
+        UpdateFrameSbsButton();
+    });
+    statusBar()->insertPermanentWidget(4, g_frame_sbs_button);
+    UpdateFrameSbsButton();
 #endif
 
     statusBar()->addPermanentWidget(multiplayer_state->GetStatusText());
@@ -8603,6 +8665,9 @@ void GMainWindow::UpdateAPIIndicator(bool update) {
 void GMainWindow::UpdateStatusButtons() {
     UpdateAPIIndicator();
     UpdateVolumeUI();
+#ifdef ENABLE_FRAME_XR
+    UpdateFrameSbsButton();
+#endif
 }
 
 void GMainWindow::OnMouseActivity() {
