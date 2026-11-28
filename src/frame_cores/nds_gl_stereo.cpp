@@ -86,6 +86,27 @@ static_assert(DsGl::kStates == 3);
 /// The right eye's first: its scene's view is the left one's too.
 constexpr std::array kEyes{NdsDepth::Eye::Right, NdsDepth::Eye::Left};
 
+constexpr u32 kAllFlatCaptures = 0xFFFFFu;
+
+constexpr bool IsFlatCapture(u32 flat_captures, u32 type, u32 tile_offset) {
+    if (type == 8 && tile_offset < 4) {
+        return (flat_captures & (1u << tile_offset)) != 0;
+    }
+    if (type == 7 && tile_offset < 16) {
+        return (flat_captures & (1u << (4 + tile_offset))) != 0;
+    }
+    return false;
+}
+
+void MarkCaptureFlat(u32& flat_captures, u32 bank, bool wide, u32 part, bool flat) {
+    const u32 mask = wide ? (1u << bank) : (1u << (4 + ((bank << 2) | part)));
+    if (flat) {
+        flat_captures |= mask;
+    } else {
+        flat_captures &= ~mask;
+    }
+}
+
 void EndAtEdge(std::string& source) {
     if (!NdsGlEdge::Patch(source)) {
         LOG_ERROR(Core, "NdsCore: an eye has what is beyond its edge: another shader");
@@ -151,8 +172,10 @@ public:
     using melonDS::GLRenderer2D::GLRenderer2D;
 
     /// Between frames.
-    void Set(bool draw_, NdsDepth::Eye eye, const NdsDepth::LayerShifts& depth) {
+    void Set(bool draw_, NdsDepth::Eye eye, const NdsDepth::LayerShifts& depth,
+             u32 flat_captures_) {
         draw = draw_;
+        flat_captures = flat_captures_;
         const NdsDepth::LayerShifts shifts_ = NdsDepth::EyeLayers(depth, eye);
         if (shifts != shifts_) {
             shifts = shifts_;
@@ -207,8 +230,8 @@ private:
         const auto& layers = this->*Open(LayersTag{});
         for (int bg = (GPU2D.DispCnt & 8) != 0 ? 1 : 0; bg < 4; ++bg) {
             const u32 type = layers.uBGConfig[bg].Type;
-            if (type >= 7) {
-                continue; // a capture
+            if (type >= 7 && !IsFlatCapture(flat_captures, type, layers.uBGConfig[bg].TileOffset)) {
+                continue; // a capture whose stereo depth is already in it
             }
             const int shift = NdsDepth::BackgroundShift(GPU2D.BGCnt[bg], shifts);
             s32(&offset)[4] = scanline.BGOffset[bg];
@@ -259,6 +282,7 @@ private:
     bool draw = false;
     NdsDepth::LayerShifts shifts{};
     bool sky_key = false; ///< AzaharVR passthrough: the compositor's uSkyKey
+    u32 flat_captures = 0;
 };
 
 /// The polygons, before the renderer among the bases, which reads them.
@@ -281,8 +305,9 @@ public:
         return *scene;
     }
 
-    void Set(int engine, bool draw, const NdsDepth::LayerShifts& depth) {
-        static_cast<Eye2D&>(engine == 0 ? *Rend2D_A : *Rend2D_B).Set(draw, eye, depth);
+    void Set(int engine, bool draw, const NdsDepth::LayerShifts& depth, u32 flat_captures) {
+        static_cast<Eye2D&>(engine == 0 ? *Rend2D_A : *Rend2D_B)
+            .Set(draw, eye, depth, flat_captures);
     }
 
     GLuint Output() {
@@ -431,6 +456,7 @@ bool StereoGl::MakeEyes() {
     // The coming frame's 3D and its first line's sprites were drawn ahead
     watch = {};
     begun = false;
+    flat_captures = kAllFlatCaptures;
     StartScene();
     BeginFrame();
     WithEyes([](EyeRenderer& eye) { eye.DrawSprites(0); });
@@ -449,6 +475,7 @@ void StereoGl::DropEyes() {
     shown_depth = {};
     ready = {};
     complete = {};
+    flat_captures = 0;
 }
 
 /// A bank of the captures of one renderer to another's.
@@ -511,6 +538,7 @@ void StereoGl::Forget() {
     lines = -1;
     complete = {};
     ready = {};
+    flat_captures = 0;
 }
 
 void StereoGl::PostSavestate() {
@@ -607,7 +635,8 @@ void StereoGl::BeginFrame() {
     for (const NdsDepth::Eye eye : kEyes) {
         const InState state{eye};
         for (int engine = 0; engine < 2; ++engine) {
-            Of(eye).renderer->Set(engine, draws[static_cast<std::size_t>(engine)], wanted.layers);
+            Of(eye).renderer->Set(engine, draws[static_cast<std::size_t>(engine)], wanted.layers,
+                                  flat_captures);
         }
     }
 }
@@ -665,11 +694,34 @@ void StereoGl::VBlank() {
         return;
     }
     WithEyes([](EyeRenderer& eye) { eye.VBlank(); });
-    if (GPU.CaptureEnable && (!draws[0] || no_scene || lines < 0)) {
-        // The eyes have no picture of this frame's engine A
+    if (GPU.CaptureEnable) {
+        const u32 bank = (GPU.CaptureCnt >> 16) & 3;
+        const u32 part = (GPU.CaptureCnt >> 18) & 3;
         const bool wide = ((GPU.CaptureCnt >> 20) & 3) != 0;
-        for (const EyeState& of : eyes) {
-            CopyCaptures(*this, *of.renderer, (GPU.CaptureCnt >> 16) & 3, wide);
+        const u32 dstmode = (GPU.CaptureCnt >> 29) & 3;
+        const bool need_copy = !draws[0] || no_scene || lines < 0 ||
+                               (NdsDepth::Captures3D(GPU.CaptureCnt) && !scene);
+        if (need_copy) {
+            // The eyes have no picture of this frame's engine A (or its off-screen 3D)
+            for (const EyeState& of : eyes) {
+                CopyCaptures(*this, *of.renderer, bank, wide);
+            }
+            if (wide) {
+                MarkCaptureFlat(flat_captures, bank, true, 0, true);
+            } else {
+                for (u32 p = 0; p < 4; ++p) {
+                    MarkCaptureFlat(flat_captures, bank, false, p, true);
+                }
+            }
+        } else if (dstmode == 1) {
+            const bool src_b_vram = (GPU.CaptureCnt & (1u << 25)) == 0;
+            const u32 src_b_bank = (GPU.GPU2D_A.DispCnt >> 18) & 3;
+            const bool src_b_cap = src_b_vram && (GPU.VRAMMap_LCDC & (1u << src_b_bank)) != 0 &&
+                                   GPU.GetCaptureBlock_LCDC(src_b_bank << 17) != -1;
+            const bool src_flat = !src_b_cap || IsFlatCapture(flat_captures, 8, src_b_bank);
+            MarkCaptureFlat(flat_captures, bank, wide, part, src_flat);
+        } else {
+            MarkCaptureFlat(flat_captures, bank, wide, part, false);
         }
     }
 }

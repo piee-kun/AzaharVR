@@ -305,6 +305,14 @@ TEST_CASE("NDS Layer Depth: which lines and frames have a right picture", "[fram
         CHECK_FALSE(LineShowsScene(1u << 8, true));
     }
 
+    SECTION("DISPCAPCNT captures 3D only when Source A is used and set to 3D") {
+        CHECK(Captures3D(0x81320101u));             // dstmode 0 (Src A), srcA 1 (3D)
+        CHECK(Captures3D((2u << 29) | (1u << 24))); // dstmode 2 (A+B), srcA 1 (3D)
+        CHECK(Captures3D((3u << 29) | (1u << 24))); // dstmode 3 (A+B), srcA 1 (3D)
+        CHECK_FALSE(Captures3D(0x80330101u));       // dstmode 0, srcA 0 (2D+3D)
+        CHECK_FALSE(Captures3D((1u << 29) | (1u << 24))); // dstmode 1 (Src B only)
+    }
+
     SECTION("lines that are the left eye's") {
         CHECK_FALSE(IsFlatLine(kLayers, true, false));         // 2D only
         CHECK_FALSE(IsFlatLine(kLayers | kScene, true, true)); // the scene, and the right eye's

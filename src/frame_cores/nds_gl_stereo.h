@@ -153,6 +153,7 @@ private:
     std::array<bool, 2> complete{};
     bool saving = false;
     std::array<bool, 2> ready{}; ///< the last frame's
+    melonDS::u32 flat_captures = 0; ///< bits 0..3: wide banks; bits 4..19: small blocks copied flat
 };
 
 } // namespace FrameCores
