@@ -26,7 +26,7 @@ Passthrough now works correctly on the Steam Frame. Improved 3D **Layer Depth** 
 
 ### VR Menu
 
-- Movable VR menu on the Steam Frame: hold a grip on the menu to move it, or on a screen to move the screens.
+- Movable VR menu on the Steam Frame.
 - **Menu Pauses Game** can be turned off, in **Settings** > **General**, for live updates while the menu is open.
 
 ## 1.4.1 (November 2026)
