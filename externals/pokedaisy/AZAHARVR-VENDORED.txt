@@ -1,4 +1,5 @@
 Files of PokeDaisy (https://gitlab.com/pokedaisy/pokedaisy) at commit
-21435ad897d7f9f563d8671fb74a75e8c26d5c1e, unmodified: the sources that
+21435ad897d7f9f563d8671fb74a75e8c26d5c1e, unmodified apart from four comments
+(pd_canvas.h, pd_armgba.h, pd_gpsp.h, pd_session.c) that named a notes file: the sources that
 externals/pokedaisy_cmake builds and the headers they include, with its LICENSE
 and NOTICE. The rest of its tree (apps, other cores, art) is not here.
