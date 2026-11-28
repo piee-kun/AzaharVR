@@ -224,6 +224,10 @@ DIR* opendir(const char* path) {
 struct dirent* readdir(DIR* d) {
     while (d->have) {
         bool ok = WideCharToMultiByte(CP_UTF8, 0, d->data.cFileName, -1, d->entry.d_name, sizeof(d->entry.d_name), NULL, NULL) > 0;
+        const DWORD attributes = d->data.dwFileAttributes;
+        d->entry.d_type = (attributes & FILE_ATTRIBUTE_REPARSE_POINT) ? DT_UNKNOWN
+                          : (attributes & FILE_ATTRIBUTE_DIRECTORY)   ? DT_DIR
+                                                                      : DT_REG;
         d->have = FindNextFileW(d->find, &d->data) != 0;
         if (ok) return &d->entry;
     }
@@ -234,6 +238,16 @@ int closedir(DIR* d) {
     FindClose(d->find);
     free(d);
     return 0;
+}
+
+long sysconf(int name) {
+    if (name == _SC_NPROCESSORS_ONLN) {
+        SYSTEM_INFO info;
+        GetSystemInfo(&info);
+        return (long)info.dwNumberOfProcessors;
+    }
+    errno = EINVAL;
+    return -1;
 }
 
 /* ---------------------------------------------------------------- time */
