@@ -112,6 +112,15 @@ int pk_wide_add_derived(uint32_t crc, uint32_t baseCrc, const int32_t* a, int n)
     return 1;
 }
 
+/** A built-in row's PK_WIDE_ADDRS values into [out] (a game kit's EXPAND starts from one: GameKit.kt's KitWide), for a ROM
+ * the tables have; 0 = none. */
+int pk_wide_row(uint32_t crc, int32_t* out, int n) {
+    const struct PkWideRom* rom = FIND(PK_WIDE_ROMS, crc);
+    if (!rom || !out || n != PK_WIDE_ADDRS) return 0;
+    memcpy(out, rom->a, sizeof(rom->a));
+    return 1;
+}
+
 static const struct PkWideRom* findDerived(uint32_t crc) {
     return crc && derivedRom.crc == crc ? &derivedRom : NULL;
 }

@@ -167,6 +167,9 @@ bool WithSetting(Menu::Id id, F&& f) {
     case Id::InvertDepth:
         f(Settings::RunningGraphics().invert_depth);
         return true;
+    case Id::DepthEdges:
+        f(Settings::RunningGraphics().depth_edges);
+        return true;
     case Id::DepthOn:
         f(Settings::RunningGraphics().depth_on);
         return true;

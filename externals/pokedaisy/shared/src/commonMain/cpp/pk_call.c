@@ -87,7 +87,11 @@ void pk_call_set_cap(long steps) {
 }
 
 int pk_call(struct mCore* core, uint32_t fn, const uint32_t args[4], uint32_t* r0) {
-    if (core->platform(core) != mPLATFORM_GBA) {
+    return pk_call_args(core, fn, args, 4, r0);
+}
+
+int pk_call_args(struct mCore* core, uint32_t fn, const uint32_t* args, int nargs, uint32_t* r0) {
+    if (core->platform(core) != mPLATFORM_GBA || nargs < 0 || nargs > 8 || (nargs > 0 && !args)) {
         return 0;   // an ARM-only trick: the GB core's CPU is an SM83
     }
     if (!pk_call_safe(core)) {
@@ -121,7 +125,19 @@ int pk_call(struct mCore* core, uint32_t fn, const uint32_t args[4], uint32_t* r
         cpu->cpsr.priv = MODE_SYSTEM;
     }
     for (int i = 0; i < 4; i++) {
-        cpu->gprs[i] = (int32_t) args[i];
+        cpu->gprs[i] = i < nargs ? (int32_t) args[i] : 0;
+    }
+    if (nargs > 4) {
+        uint32_t extra = (uint32_t) (nargs - 4);
+        // Align SP down to an 8-byte AAPCS boundary even if interrupted at SP % 8 == 4;
+        // cpu->regs = saved restores the original SP on return.
+        uint32_t sp = ((uint32_t) cpu->gprs[ARM_SP] - extra * 4u) & ~7u;
+        for (uint32_t i = 0; i < extra; i++) {
+            core->busWrite32(core, sp + i * 4u, args[4 + i]);
+        }
+        cpu->gprs[ARM_SP] = (int32_t) sp;
+    } else {
+        cpu->gprs[ARM_SP] = (int32_t) ((uint32_t) cpu->gprs[ARM_SP] & ~7u);
     }
     cpu->gprs[ARM_LR] = (int32_t) (PK_CALL_SENTINEL | 1);
     cpu->gprs[ARM_PC] = (int32_t) (fn & ~1u);

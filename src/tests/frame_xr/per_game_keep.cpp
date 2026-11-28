@@ -146,7 +146,7 @@ TEST_CASE("Per-Game: every per-game row's key is kept across the read of the gam
         for (int i = 0; i < FrameXr::Menu::kIdCount; i++) {
             const Id id = static_cast<Id>(i);
             if (group == Settings::ConsoleGroup::N3DS &&
-                (id == Id::LayerDepth || id == Id::InvertDepth)) {
+                (id == Id::LayerDepth || id == Id::InvertDepth || id == Id::DepthEdges)) {
                 continue; // a 3DS game has no such row
             }
             if (group != Settings::ConsoleGroup::DS &&
@@ -852,10 +852,14 @@ TEST_CASE("Per-Game: the DS and GBA rows' values in two games' files", "[frame_x
     CHECK(FrameXr::PerGame::KeysOf(Id::LayerDepth) == std::vector<std::string>{"layer_depth"});
     CHECK(!v.invert_depth.GetDefault());
     CHECK(FrameXr::PerGame::KeysOf(Id::InvertDepth) == std::vector<std::string>{"invert_depth"});
+    CHECK(v.depth_edges.GetDefault() == 0u);
+    CHECK(FrameXr::PerGame::KeysOf(Id::DepthEdges) == std::vector<std::string>{"depth_edges"});
     Settings::SetActiveConsole(Settings::ConsoleGroup::DS);
     CHECK(FrameXr::PerGame::KeysOf(Id::LayerDepth) == std::vector<std::string>{"ds_layer_depth"});
     CHECK(FrameXr::PerGame::KeysOf(Id::InvertDepth) ==
           std::vector<std::string>{"ds_invert_depth"});
+    CHECK(v.ds_depth_edges.GetDefault() == 0u);
+    CHECK(FrameXr::PerGame::KeysOf(Id::DepthEdges) == std::vector<std::string>{"ds_depth_edges"});
     CHECK(v.ds_3d_depth.GetDefault() == 100u);
     CHECK(FrameXr::PerGame::KeysOf(Id::Ds3dDepth) == std::vector<std::string>{"ds_3d_depth"});
     CHECK(v.ds_depth_on.GetDefault() == 0u); // both screens

@@ -85,11 +85,7 @@ static struct mon_view from_party(const struct battle_data* d, const struct pd_m
 
 // A small pill of white text (VerdictPill): returns its width.
 static int pill(struct pd_canvas* c, int x, int y, const char* text, uint32_t fill) {
-    text = pd_tr(text);
-    int w = pd_text_width(text) + 6;
-    pd_round_rect(c, x, y + 1, w, 14, 2, fill);
-    pd_text(c, x + 3, y - 1, text, 0xFFFFFF, PD_NO_SHADOW);
-    return w;
+    return ui_game_tag(c, x, y + 2, pd_tr(text), fill, 0xFFFFFF, 0); // the app's VerdictPill is a GameTag
 }
 
 // The icon on the window's grey (a shiny one in its own colours, on pale gold in a gold frame: the app's monIconBox), or a
@@ -182,14 +178,10 @@ static int move_verdict(struct pd_canvas* c, const struct battle_data* d, int x,
         fill = verdict_color(pct);
         const char* word = pct == 0 ? "IMMUNE" : pct > 100 ? "SUPER" : pct < 100 ? "RESISTED" : "NEUTRAL";
         snprintf(text, sizeof(text), "%s %s", pd_tr(word), multiplier(pct));
-        if (pd_text_width(text) + 6 > room) snprintf(text, sizeof(text), "%s", multiplier(pct));
+        if (ui_game_tag(NULL, 0, 0, text, 0, 0, 0) > room) snprintf(text, sizeof(text), "%s", multiplier(pct));
     }
-    int w = pd_text_width(text) + 6;
-    if (draw) {
-        pd_round_rect(c, x, y, w, 13, 2, fill);
-        pd_text(c, x + 3, y - 2, text, 0xFFFFFF, PD_NO_SHADOW);
-    }
-    return w;
+    // MultiplierChip: a GameTag in the verdict's colour.
+    return ui_game_tag(draw ? c : NULL, x, y, text, fill, 0xFFFFFF, 0);
 }
 
 // SummaryBar: "HP" in the value colour, the bar in the window's dark frame, then hp / max.
@@ -223,9 +215,17 @@ static bool caught_species(const struct battle_data* d, const struct pd_snapshot
 static void side_card(struct pd_canvas* c, const struct battle_data* d, int x, int y, int w, const struct mon_view* m,
                       const char* side, const char* state, bool caught) {
     char buf[40];
+    const bool foeSide = strcmp(side, "YOU") != 0;
     side = pd_tr(side);
     if (state) state = pd_tr(state);
-    const int sideW = pd_text(c, x, y - 2, side, PD_VALUE, PD_VALUE_SHADOW);
+    int sideW;
+    if (pd_style) { // the style's side tag: the cells' heading colour (YOU blue, FOE / WILD red)
+        const struct pd_cells* k = foeSide ? &pd_style->foeCells : &pd_style->cells;
+        sideW = pd_text_width(side) + 6;
+        pd_fill(c, x - 1, y - 1, sideW, 14, k->head);
+        pd_text(c, x + 2, y - 2, side, k->headText, k->headShadow);
+        sideW += 1;
+    } else sideW = pd_text(c, x, y - 2, side, PD_VALUE, PD_VALUE_SHADOW);
     icon(c, d, m->species, m->shiny, x, y + 12, false);
     int tx = x + PD_ICON + 2 + 5, right = x + w;
     // The name beside the side's word (FOE / GEGNER), however long that is; the types and Lv keep [tx].
@@ -295,8 +295,15 @@ static void move_row(struct pd_canvas* c, const struct battle_data* d, int x, in
 static void matchups(struct pd_canvas* c, const struct battle_data* d, const struct mon_view* foe, int x, int y, int w, int bottom) {
     char buf[40], head[48];
     snprintf(head, sizeof(head), pd_tr("%s IS"), species_name(d, foe->species, buf, sizeof(buf)));
-    pd_text_fit(c, x, y - 2, w, head, PD_VALUE, PD_VALUE_SHADOW);
-    y += 15;
+    const struct pd_cells* fc = pd_style ? &pd_style->foeCells : NULL;
+    if (fc) { // the style's heading cell ("PIDGEY IS"), the groups in cells under it
+        pd_cell(c, x - 3, y - 3, w + 6, 17, fc->line, fc->head);
+        pd_text_fit(c, x, y - 2, w, head, fc->headText, fc->headShadow);
+        y += 17;
+    } else {
+        pd_text_fit(c, x, y - 2, w, head, PD_VALUE, PD_VALUE_SHADOW);
+        y += 15;
+    }
     if (foe->type1 == PD_TYPE_NONE) {
         pd_text(c, x, y - 2, pd_tr("NO MATCHUP DATA"), PD_MUTED, PD_MUTED_SHADOW);
         return;
@@ -323,23 +330,30 @@ static void matchups(struct pd_canvas* c, const struct battle_data* d, const str
                 tt = pcts[j]; pcts[j] = pcts[j - 1]; pcts[j - 1] = tt;
             }
         if (y > bottom - 12) break;
+        if (fc) { // its cell: the heading and every line of tags
+            int lines = 1;
+            for (int i = 0, cx = x; i < k; i++) {
+                int cw = ui_matchup_tag(NULL, 0, 0, d->game, list[i], pcts[i]);
+                if (cx + cw > x + w && cx > x) cx = x, lines++;
+                cx += cw + 3;
+            }
+            pd_unclip(c);
+            int cellH = 14 + lines * 14 + 5;
+            if (y - 4 + cellH > bottom + 1) cellH = bottom + 1 - (y - 4); // a short window cuts the cell, not the frame
+            pd_cell(c, x - 3, y - 4, w + 6, cellH, fc->line, (g & 1) ? fc->b : fc->a);
+            pd_clip(c, x - 3, y - 4, w + 6, bottom - y + 4);
+        }
         pd_text(c, x, y - 2, pd_tr(HEADS[g]), PD_LABEL, PD_LABEL_SHADOW);
         y += 14;
         int cx = x;
         for (int i = 0; i < k; i++) {
-            char chip[24];
-            const char* name = pd_type_name(d->game, list[i]);
-            int nl = 0;
-            for (; name[nl] && nl < 12; nl++) chip[nl] = name[nl] >= 'a' && name[nl] <= 'z' ? (char) (name[nl] - 32) : name[nl];
-            chip[nl] = 0;
-            if (g < 2) snprintf(chip + nl, sizeof(chip) - (size_t) nl, " %s", multiplier(pcts[i]));
-            int cw = pd_text_width(chip) + 6;
+            // The app's matchup tag: "FIRE 2x", "WATER 1/2x", "GHOST 0x" (TypeBadgeWithLabel).
+            int cw = ui_matchup_tag(NULL, 0, 0, d->game, list[i], pcts[i]);
             if (cx + cw > x + w && cx > x) {
                 cx = x;
                 y += 14;
             }
-            pd_round_rect(c, cx, y, cw, 12, 2, ui_type_color(list[i]));
-            pd_text(c, cx + 3, y - 2, chip, 0xFFFFFF, PD_NO_SHADOW);
+            ui_matchup_tag(c, cx, y, d->game, list[i], pcts[i]);
             cx += cw + 3;
         }
         y += 16;
@@ -465,9 +479,11 @@ static void suggestions(struct pd_canvas* c, const struct battle_data* d, const 
         pd_text(c, ix, iy, pd_tr("NO FOE ON THE FIELD"), PD_MUTED, PD_MUTED_SHADOW);
         return;
     }
+    const struct pd_cells *yc = pd_style ? &pd_style->cells : NULL, *fc = pd_style ? &pd_style->foeCells : NULL;
+    if (fc) pd_cell(c, ix - 3, iy - 1, iw + 6, ROW + 2, fc->line, fc->a); // the foe's VS line in its red cell
     card(c, d, ix, iy, iw, foe, "VS", foeState);
     int y = iy + ROW;
-    rule(c, ix, y, iw);
+    if (!yc) rule(c, ix, y, iw);
     y += RULE;
     struct pick picks[PD_PARTY_SIZE];
     int n = rank(d, s, foe, picks);
@@ -480,9 +496,11 @@ static void suggestions(struct pd_canvas* c, const struct battle_data* d, const 
     int half = (iw - RULE) / 2;
     for (int i = 0; i < n && i < 3; i++) {
         if (i) {
-            rule(c, ix, y, iw);
+            if (!yc) rule(c, ix, y, iw);
             y += RULE;
         }
+        // The style's picks: a cell each, its Pokémon and its move halves of it.
+        if (yc) pd_cell(c, ix - 3, y - 1, iw + 6, rowH + 2, yc->line, (i & 1) ? yc->b : yc->a);
         const struct pick* p = &picks[i];
         int ry = y + (rowH - ROW) / 2;
         // The Pokémon: rank and name, then its level, HP and OUT when it's in battle.
@@ -502,7 +520,8 @@ static void suggestions(struct pd_canvas* c, const struct battle_data* d, const 
         if (barW > 48) barW = 48;
         if (barW >= 16) ui_hp_bar(c, bx, ty + 5, barW, p->mon->hp, p->mon->maxHp);
         // Its best move against the foe.
-        separator(c, ix + half + RULE / 2, y + 2, rowH - 4, true);
+        if (yc) pd_fill(c, ix + half + RULE / 2, y - 1, 1, rowH + 2, yc->line);
+        else separator(c, ix + half + RULE / 2, y + 2, rowH - 4, true);
         move_row(c, d, ix + half + RULE, y + 1, iw - half - RULE, rowH - 2, p->move, p->pp, foe, true);
         y += rowH;
     }
@@ -535,11 +554,10 @@ static void threat_row(struct pd_canvas* c, const struct battle_data* d, int x, 
         snprintf(pillText, sizeof(pillText), "%s", multiplier(pct));
         fill = threat_color(pct);
     }
-    int pw = *pillText ? pd_text_width(pillText) + 6 : 0;
+    int pw = *pillText ? ui_game_tag(NULL, 0, 0, pillText, 0, 0, 0) : 0;
     pd_text_fit(c, tx, ty, iw - pw - (pw ? 3 : 0), move_name(d, move, buf, sizeof(buf)), PD_LABEL, PD_LABEL_SHADOW);
     if (pw) {
-        pd_round_rect(c, tx + iw - pw, ty + 3, pw, 13, 2, fill);
-        pd_text(c, tx + iw - pw + 3, ty + 1, pillText, 0xFFFFFF, PD_NO_SHADOW);
+        ui_game_tag(c, tx + iw - pw, ty + 3, pillText, fill, 0xFFFFFF, 0);
     }
     if (h < 30) return;
     int ly = ty + 17;
@@ -553,10 +571,7 @@ static void threat_row(struct pd_canvas* c, const struct battle_data* d, int x, 
 static int stage_pill(struct pd_canvas* c, int x, int y, int stage) {
     char t[6];
     snprintf(t, sizeof(t), stage > 0 ? "+%d" : "%d", stage);
-    int w = pd_text_width(t) + 6;
-    pd_round_rect(c, x, y, w, 13, 2, stage > 0 ? verdict_color(50) : verdict_color(200));
-    pd_text(c, x + 3, y - 2, t, 0xFFFFFF, PD_NO_SHADOW);
-    return w;
+    return ui_game_tag(c, x, y, t, stage > 0 ? verdict_color(50) : verdict_color(200), 0xFFFFFF, 0);
 }
 
 // FoeFacts (wide): ABILITY and HELD ITEM on a line, then the five stats as the battle has them, a stage pill on any raised or
@@ -597,7 +612,13 @@ static void foe_details(struct pd_canvas* c, const struct battle_data* d, const 
                         int iy, int iw, int ih, bool hints) {
     const int gap = 3, strip = PD_ICON + 2 + 6;
     // The strip: YOU over the icon, then an upright HP bar emptying from the top, the numbers under it.
-    pd_text(c, ix, iy, pd_tr("YOU"), PD_VALUE, PD_VALUE_SHADOW);
+    const struct pd_cells* fc = pd_style ? &pd_style->foeCells : NULL;
+    if (fc) { // the style's YOU tag, as INFO's
+        const char* yw = pd_tr("YOU");
+        pd_fill(c, ix - 1, iy + 1, pd_text_width(yw) + 6, 14, pd_style->cells.head);
+        pd_text(c, ix + 2, iy, yw, pd_style->cells.headText, pd_style->cells.headShadow);
+    } else
+        pd_text(c, ix, iy, pd_tr("YOU"), PD_VALUE, PD_VALUE_SHADOW);
     icon(c, d, you->species, you->shiny, ix, iy + 14, false);
     int barX = ix + (PD_ICON + 2 - 8) / 2, barY = iy + 14 + PD_ICON + 2 + 6, barH = iy + ih - 32 - barY;
     if (barH > 12) {
@@ -614,16 +635,24 @@ static void foe_details(struct pd_canvas* c, const struct battle_data* d, const 
     pd_text(c, ix + (PD_ICON + 2 - pd_text_width(t)) / 2, iy + ih - 30, t, PD_LABEL, PD_LABEL_SHADOW);
     snprintf(t, sizeof(t), "/%d", you->maxHp);
     pd_text(c, ix + (PD_ICON + 2 - pd_text_width(t)) / 2, iy + ih - 16, t, PD_MUTED, PD_MUTED_SHADOW);
-    separator(c, ix + strip, iy, ih, true);
+    if (!fc) separator(c, ix + strip, iy, ih, true);
     int rx = ix + strip + 2 + gap, rw = iw - strip - 2 - gap, y = iy + 2;
     if (!foe) {
         pd_text(c, rx, y - 2, pd_tr("NO FOE"), PD_MUTED, PD_MUTED_SHADOW);
         return;
     }
+    if (fc) pd_cell(c, rx - 3, iy - 1, rw + 6, CARD_H + 3, fc->line, fc->a); // the foe's card in its red cell
     side_card(c, d, rx, y, rw, foe, s->isTrainer ? "FOE" : "WILD", foeState, caught_species(d, s, foe->species));
     y = iy + CARD_H + 4;
-    separator(c, rx, y, rw, false);
+    if (!fc) separator(c, rx, y, rw, false);
     y += 5;
+    if (fc) {
+        // The style's facts (ABILITY, ITEM, stats) in a red cell: measured first under an empty clip, then drawn on it.
+        pd_clip(c, 0, 0, 0, 0);
+        const int factsH = foe_facts(c, d, foeBattler, rx, y, rw);
+        pd_unclip(c);
+        if (factsH > 0) pd_cell(c, rx - 3, y - 3, rw + 6, factsH + 1, fc->line, fc->b);
+    }
     y += foe_facts(c, d, foeBattler, rx, y, rw);
     int bottom = iy + ih;
     // The foe's moves two by two, a row each pair.
@@ -633,13 +662,15 @@ static void foe_details(struct pd_canvas* c, const struct battle_data* d, const 
     for (int i = 0; i < PD_NUM_MOVES && y + rowH <= bottom; i += 2) {
         for (int j = 0; j < 2; j++) {
             int cw = j == 1 && y + rowH > buttonTop ? colW - (PD_ICON_SHRINK.w + 10) - 4 : colW;
+            // The style's foe moves: a red cell each, rows by turn.
+            if (fc) pd_cell(c, rx + j * (colW + 6) - 2, y - 1, cw + 4, rowH + 1, fc->line, ((i / 2) & 1) ? fc->b : fc->a);
             threat_row(c, d, rx + j * (colW + 6), y, cw, rowH, foe->moves[i + j], foe->pp[i + j], you);
         }
         y += rowH;
     }
     if (hints && y + 30 <= bottom) {
-        separator(c, rx, y + 1, rw, false);
-        matchups(c, d, foe, rx, y + 5, rw, bottom);
+        if (!fc) separator(c, rx, y + 1, rw, false);
+        matchups(c, d, foe, rx, y + (fc ? 7 : 5), rw, bottom);
     }
 }
 
@@ -653,18 +684,26 @@ static void info(struct pd_canvas* c, const struct battle_data* d, const struct 
     const int gap = 3;
     int half = (iw - 2 - 2 * gap) / 2, rx = ix + half + gap + 2 + gap;
     int y = iy + 2;
+    const struct pd_cells *yc = pd_style ? &pd_style->cells : NULL, *fc = pd_style ? &pd_style->foeCells : NULL;
+    if (yc) { // the style's cards: a cell each, the foe's in red
+        pd_cell(c, ix - 3, iy - 1, half + 6, CARD_H + 3, yc->line, yc->a);
+        pd_cell(c, rx - 3, iy - 1, half + 6, CARD_H + 3, fc->line, fc->a);
+    }
     side_card(c, d, ix, y, half, you, "YOU", "", false);
-    separator(c, ix + half + gap, iy, CARD_H + 2, true);
+    if (!yc) separator(c, ix + half + gap, iy, CARD_H + 2, true);
     if (foe) side_card(c, d, rx, y, half, foe, s->isTrainer ? "FOE" : "WILD", foeState, caught_species(d, s, foe->species));
     else pd_text(c, rx, y - 2, pd_tr("NO FOE"), PD_MUTED, PD_MUTED_SHADOW);
     y = iy + CARD_H + 4;
-    separator(c, ix, y, iw, false);
+    if (!yc) separator(c, ix, y, iw, false);
     y += 4;
     int bottom = iy + ih;
-    separator(c, ix + half + gap, y, bottom - y, true);
+    if (!yc) separator(c, ix + half + gap, y, bottom - y, true);
     int rowH = (bottom - y) / PD_NUM_MOVES;
-    for (int i = 0; i < PD_NUM_MOVES; i++)
+    for (int i = 0; i < PD_NUM_MOVES; i++) {
+        // The style's moves: a cell each, sharing their edges, rows by turn.
+        if (yc) pd_cell(c, ix - 3, y + i * rowH - 2, half + 6, rowH + 1, yc->line, (i & 1) ? yc->b : yc->a);
         move_row(c, d, ix, y + i * rowH, half, rowH, you->moves[i], you->pp[i], foe, hints);
+    }
     if (hints && foe) matchups(c, d, foe, rx, y + 2, half, bottom);
 }
 

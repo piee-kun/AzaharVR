@@ -75,6 +75,7 @@ private:
     float max_shift = Common::LayerDepth::kNoLimit;
     int32_t total_shift = 0;      ///< between the eyes
     int32_t background_shift = 0; ///< in `pixels`
+    Common::LayerDepth::EdgeMode edge_mode = Common::LayerDepth::EdgeMode::Black;
     std::vector<uint32_t> pixels; ///< XBGR8888, alpha set after each frame
     /// AzaharVR passthrough: See-Through Sky: the background's blank (and nothing beyond its edge),
     /// 1 a pixel: its alpha is 0 after the frame while keyed.

@@ -15,7 +15,7 @@ if (NOT EXISTS "${PD_DIR}/3ds/host/pd_session.h")
     return()
 endif()
 
-set(PD_CPP "${PD_DIR}/app/src/main/cpp")
+set(PD_CPP "${PD_DIR}/shared/src/commonMain/cpp")
 
 if (WIN32) # AzaharVR
     alt_cores_compiler()
@@ -27,6 +27,7 @@ add_library(pokedaisy STATIC EXCLUDE_FROM_ALL
     "${PD_DIR}/3ds/core/pd_boxes.c"
     "${PD_DIR}/3ds/core/pd_canvas.c"
     "${PD_DIR}/3ds/core/pd_card.c"
+    "${PD_DIR}/3ds/core/pd_card_scale.c"
     "${PD_DIR}/3ds/core/pd_dex.c"
     "${PD_DIR}/3ds/core/pd_dex_details.c"
     "${PD_DIR}/3ds/core/pd_experience.c"
@@ -88,6 +89,7 @@ add_library(pokedaisy STATIC EXCLUDE_FROM_ALL
     "${PD_DIR}/3ds/host/pd_session.c"
     "${PD_DIR}/3ds/host/pd_items.c"
     "${PD_DIR}/3ds/host/pd_rom_options.c"
+    "${PD_DIR}/3ds/host/pd_writer.c"
 
     "${PD_DIR}/linux/fly.c"
     "${PD_DIR}/linux/flash.c"

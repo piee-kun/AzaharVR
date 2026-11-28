@@ -23,6 +23,7 @@ struct MapScreenFacts {
     bool hud = false;
     bool sheet = false; ///< screens copied over as they come up
     bool table = false; ///< the pinball table on both screens
+    bool climb = false; ///< a climb level drawn above the game screen
     bool pick = false;  ///< a compilation: the game running in it has the picture
 };
 

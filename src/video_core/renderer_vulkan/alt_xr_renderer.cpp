@@ -121,6 +121,7 @@ struct AltXrRenderer::Impl {
     ScreenTexture overlay_tex{};
     ScreenTexture dummy_tex{};
     AltScreenImage secondary_shape{}; ///< the last secondary picture's size and scale alone
+    AltScreenImage overlay_shape{};   ///< the last overlay's size, so hiding the HUD keeps XR size
     std::unique_ptr<XrPresentTarget> xr_target;
     u64 xr_target_generation = 0;
     bool xr_target_stereo = false; ///< xr_target was made for a right eye's picture
@@ -140,35 +141,41 @@ struct AltXrRenderer::Impl {
     Settings::TextureFilter presented_filter{}; ///< and Texture Filter
     PictureScale primary_scale{};
     PictureScale secondary_scale{};
+    PictureScale overlay_scale{};
 
     bool XrShowsScreens() const {
         return sink && sink->IsActive() && UsesXrDevice(*instance);
     }
 
     /// Both screens' newest pictures, for the present shader. A screen that has none is black; one
-    /// that stops being sent keeps its last. `overlay`: the overlay is at kAltOverlaySlot, always
-    /// smooth (its pixels are no multiple of the screen's). `right`: for the right eye, its picture
-    /// in the Primary Screen's place. `uneven`: the screens' pixels are no multiple of the
-    /// headset's images' either.
+    /// that stops being sent keeps its last. `overlay`: the overlay is at kAltOverlaySlot, sharp
+    /// when `overlay_even` says its pixels fit the headset's image an exact number of times, else
+    /// smooth over its scaled texture. `right`: for the right eye, its picture in the Primary
+    /// Screen's place. `uneven`: the screens' pixels are no multiple of the headset's images'.
     vk::DescriptorSet CommitScreens(vk::ImageView secondary_view, bool overlay, bool right = false,
-                                    bool uneven = false) {
+                                    bool uneven = false, bool overlay_even = false,
+                                    bool primary_linear = false) {
         // Sharp pixels are drawn whole times in the headset, where no filter applies.
-        const vk::Sampler sampler =
+        const vk::Sampler secondary_sampler =
             samplers[(sharp_pixels && presented_vr) ||
                      (!uneven && !Settings::values.filter_mode.GetValue())];
+        const vk::Sampler primary_sampler = primary_linear ? samplers[0] : secondary_sampler;
+        const vk::Sampler overlay_sampler = samplers[sharp_pixels && presented_vr && overlay_even];
         const vk::DescriptorSet set = present_heap->Commit();
         const vk::ImageView primary_view = right ? right_tex.view : primary_tex.view;
         const std::array views = {primary_view, primary_view, secondary_view};
         for (u32 i = 0; i < views.size(); i++) {
             const bool over = overlay && i == kAltOverlaySlot;
             const vk::ImageView view = over ? overlay_tex.view : views[i];
+            const vk::Sampler s = over ? overlay_sampler
+                                       : (i == kAltPrimarySlot ? primary_sampler
+                                                               : secondary_sampler);
             update_queue->AddImageSampler(set, 0, static_cast<u8>(i),
-                                          view ? view : dummy_tex.view,
-                                          over ? samplers[0] : sampler,
+                                          view ? view : dummy_tex.view, s,
                                           vk::ImageLayout::eShaderReadOnlyOptimal);
         }
         for (u8 i = 0; i < 2; i++) { // AzaharVR passthrough
-            update_queue->AddImageSampler(set, 1, i, dummy_tex.view, sampler,
+            update_queue->AddImageSampler(set, 1, i, dummy_tex.view, primary_sampler,
                                           vk::ImageLayout::eShaderReadOnlyOptimal);
         }
         update_queue->Flush();
@@ -394,18 +401,27 @@ struct AltXrRenderer::Impl {
     }
 
     const PictureScale& ScaleOf(const ScreenTexture& tex) const {
-        return &tex == &secondary_tex || &tex == &secondary_right_tex ? secondary_scale
-                                                                      : primary_scale;
+        if (&tex == &secondary_tex || &tex == &secondary_right_tex) {
+            return secondary_scale;
+        }
+        if (&tex == &overlay_tex) {
+            return overlay_scale;
+        }
+        return primary_scale;
     }
 
-    /// The scales of both screens for the output `presented_vr` says.
+    /// The scales of both screens (and the overlay, if any) for the output `presented_vr` says.
     void PickScales(const AltScreenImage& primary, const AltScreenImage& secondary,
-                    bool has_overlay) {
+                    const AltScreenImage& overlay) {
         presented_setting = Settings::RunningGraphics().resolution_factor.GetValue();
         presented_filter = Settings::RunningGraphics().texture_filter.GetValue();
+        if (overlay.HasPicture()) {
+            overlay_shape = {.width = overlay.width, .height = overlay.height};
+        }
         if (!sharp_pixels) {
             return;
         }
+        const bool has_overlay = overlay_shape.HasPicture() || overlay_tex.view;
         u32 setting = presented_setting;
         if (has_overlay && setting > 0) {
             setting = std::max(setting, kAltOverlayScale);
@@ -413,6 +429,10 @@ struct AltXrRenderer::Impl {
         PickScale(primary_scale, setting, primary.width, primary.height, false);
         if (secondary.HasPicture()) {
             PickScale(secondary_scale, presented_setting, secondary.width, secondary.height, true);
+        }
+        if (overlay_shape.HasPicture()) {
+            PickScale(overlay_scale, presented_setting, overlay_shape.width, overlay_shape.height,
+                      false);
         }
     }
 
@@ -426,10 +446,12 @@ struct AltXrRenderer::Impl {
                          : ShownInWindows(width, height, bottom);
         const u32 scale = AltPictureScale(setting, width, height, shown, pick.scale);
         if (scale != pick.scale) {
+            const char* label = bottom ? "Secondary"
+                                       : (&pick == &overlay_scale ? "Overlay" : "Primary");
             LOG_INFO(Render_Vulkan,
                      "alt_xr: the {} Screen's {}x{} picture at {}x (Internal Resolution {}, a pixel "
                      "shown {:.2f} wide)",
-                     bottom ? "Secondary" : "Primary", width, height, scale, setting, shown);
+                     label, width, height, scale, setting, shown);
             pick.scale = scale;
         }
         // The window's scale is no whole number: it samples the scaled texture smoothly. A filter
@@ -462,7 +484,7 @@ struct AltXrRenderer::Impl {
         return most;
     }
 
-    /// Of a screen's (not the overlay's) texture.
+    /// Of a screen's or overlay's texture.
     u32 TextureScale(const ScreenTexture& tex) const {
         const PictureScale& pick = ScaleOf(tex);
         return sharp_pixels && pick.texture ? std::max(pick.scale, 1u) : 1;
@@ -475,6 +497,17 @@ struct AltXrRenderer::Impl {
         }
         const u32 scale = std::max(pick.scale, 1u);
         return vk::Extent2D{image.width * scale, image.height * scale};
+    }
+
+    /// The headset's image for the Primary Screen, wide and tall enough for its overlay too.
+    vk::Extent2D XrPrimaryExtent(const AltScreenImage& primary) const {
+        if (!sharp_pixels) {
+            return TargetExtent(primary);
+        }
+        const AltEyeSize size =
+            AltOverlayExtent(primary.width, primary.height, primary_scale.scale,
+                             overlay_shape.width, overlay_shape.height, overlay_scale.scale);
+        return vk::Extent2D{size.width, size.height};
     }
 
     /// Room for three frames of these pictures, so that none waits for the GPU to take the last.
@@ -500,8 +533,7 @@ struct AltXrRenderer::Impl {
     /// `see_through`: with the picture's own alpha (RGBA), else opaque.
     bool UploadImage(ScreenTexture& tex, const AltScreenImage& img, bool see_through = false) {
         // AzaharVR passthrough: a keyed picture is not filtered (its alpha would be lost)
-        if (!EnsureTexture(tex, img.width, img.height,
-                           see_through || img.keyed ? 1 : TextureScale(tex))) {
+        if (!EnsureTexture(tex, img.width, img.height, img.keyed ? 1 : TextureScale(tex))) {
             return false;
         }
         const u32 byte_size = img.width * img.height * sizeof(u32);
@@ -839,6 +871,7 @@ struct AltXrRenderer::Impl {
         upload_buffer.reset();
         upload_size = kUploadBufferSize;
         secondary_shape = {};
+        overlay_shape = {};
         vertex_buffer.reset();
         if (sink) {
             sink->SetTopStereo(true);
@@ -854,6 +887,7 @@ struct AltXrRenderer::Impl {
         secondary_stereo_failed = false;
         primary_scale = {};
         secondary_scale = {};
+        overlay_scale = {};
     }
 };
 
@@ -1024,25 +1058,32 @@ bool AltXrRenderer::Present(const AltScreenImage& whole, const AltScreenImage& w
             std::chrono::steady_clock::now() - impl->window_presented < kSkippableInterval) {
             return true;
         }
-        // Side by side 3D: each half of the window gets its eye's picture, uncut (the window's
-        // halves keep their places; Layer Depth's empty edge columns show at the sides).
+        // Side by side 3D: each half of the window gets its eye's picture, cropped when Crop or
+        // Invert Depth sets a non-zero layer_shift.
         const bool sbs = ShowsWindowStereo();
         const bool stereo = sbs && AltShowsStereo(whole, whole_right);
         const bool secondary_stereo = sbs && whole_secondary.HasPicture() &&
                                       AltShowsStereo(whole_secondary, whole_secondary_right);
-        const AltScreenImage& left = stereo ? AltLeft(whole, primary_eyes) : whole;
-        const AltScreenImage& secondary_left =
-            secondary_stereo ? AltLeft(whole_secondary, secondary_eyes) : whole_secondary;
-        impl->PickScales(left, secondary_left, overlay.HasPicture() || impl->overlay_tex.view);
+        const float layer_shift = stereo ? primary_eyes.shift : 0.0f;
+        const auto [left, right] =
+            stereo ? AltCutEyes(AltLeft(whole, primary_eyes), whole_right, layer_shift)
+                   : AltEyePictures{whole, whole_right};
+        const float secondary_shift = secondary_stereo ? secondary_eyes.shift : 0.0f;
+        const auto [secondary_left, secondary_right] =
+            secondary_stereo
+                ? AltCutEyes(AltLeft(whole_secondary, secondary_eyes), whole_secondary_right,
+                             secondary_shift)
+                : AltEyePictures{whole_secondary, whole_secondary_right};
+        impl->PickScales(left, secondary_left, overlay);
         if (!impl->TakeImage(impl->primary_tex, left) ||
             (secondary_left.HasPicture() &&
              !impl->TakeImage(impl->secondary_tex, secondary_left))) {
             return false;
         }
         // Failed: both halves get the left eye's picture. All uploads before the sets.
-        const bool has_right = stereo && impl->TakeImage(impl->right_tex, whole_right);
+        const bool has_right = stereo && impl->TakeImage(impl->right_tex, right);
         const bool has_secondary_right =
-            secondary_stereo && impl->TakeImage(impl->secondary_right_tex, whole_secondary_right);
+            secondary_stereo && impl->TakeImage(impl->secondary_right_tex, secondary_right);
         impl->PresentToWindow(impl->UploadOverlay(overlay), has_right, has_secondary_right);
         return true;
     }
@@ -1080,7 +1121,7 @@ bool AltXrRenderer::Present(const AltScreenImage& whole, const AltScreenImage& w
             *impl->present_pipeline_layout);
     }
 
-    impl->PickScales(primary, secondary, overlay.HasPicture() || impl->overlay_tex.view);
+    impl->PickScales(primary, secondary, overlay);
     const bool has_secondary = secondary.HasPicture();
     vk::Extent2D bottom_size{kDummySwapchainExtent, kDummySwapchainExtent};
     if (has_secondary) {
@@ -1088,7 +1129,7 @@ bool AltXrRenderer::Present(const AltScreenImage& whole, const AltScreenImage& w
     } else if (impl->secondary_tex.view) { // hidden (the GBA map in a menu): its size stays
         bottom_size = impl->XrExtent(impl->secondary_shape, impl->secondary_scale);
     }
-    const vk::Extent2D eye = impl->XrExtent(primary, impl->primary_scale);
+    const vk::Extent2D eye = impl->XrPrimaryExtent(primary);
     const auto eyes = AltEyeSwapchains({eye.width, eye.height},
                                        {kDummySwapchainExtent, kDummySwapchainExtent}, stereo,
                                        impl->xr_target->Packed());
@@ -1103,6 +1144,15 @@ bool AltXrRenderer::Present(const AltScreenImage& whole, const AltScreenImage& w
     };
     const bool uneven =
         !AltTargetEven(primary.width, primary.height, eye.width, eye.height);
+    const bool overlay_even =
+        overlay.HasPicture() &&
+        AltTargetEven(overlay.width, overlay.height, eye.width, eye.height);
+    if (impl->sharp_pixels) {
+        impl->primary_scale.texture =
+            impl->primary_scale.scale > 1 && (impl->primary_scale.filtered || uneven);
+        impl->overlay_scale.texture =
+            impl->overlay_scale.scale > 1 && (impl->overlay_scale.filtered || !overlay_even);
+    }
     if (!prepare(secondary_stereo)) {
         // Only the taller images fail, not the session: the game goes on without them
         if (!secondary_stereo || !prepare(false)) {
@@ -1127,17 +1177,29 @@ bool AltXrRenderer::Present(const AltScreenImage& whole, const AltScreenImage& w
     const bool has_secondary_right =
         secondary_stereo && impl->TakeImage(impl->secondary_right_tex, secondary_right);
     const bool has_overlay = impl->UploadOverlay(overlay);
+    const bool primary_tex_even =
+        AltTargetEven(impl->primary_tex.width * impl->primary_tex.scale,
+                      impl->primary_tex.height * impl->primary_tex.scale, eye.width, eye.height);
+    const bool overlay_tex_even =
+        has_overlay &&
+        AltTargetEven(impl->overlay_tex.width * impl->overlay_tex.scale,
+                      impl->overlay_tex.height * impl->overlay_tex.scale, eye.width, eye.height);
+    const bool primary_linear = impl->sharp_pixels && !primary_tex_even;
     const vk::Pipeline plain = impl->xr_target->Pipeline();
     const vk::Pipeline top = has_overlay ? impl->OverlayPipeline() : plain;
     const vk::ImageView secondary_view =
         has_secondary ? impl->secondary_tex.view : vk::ImageView{};
     const vk::DescriptorSet present_set =
-        impl->CommitScreens(secondary_view, has_overlay, false, uneven);
+        impl->CommitScreens(secondary_view, has_overlay, false, uneven, overlay_tex_even,
+                            primary_linear);
     const vk::DescriptorSet right_set =
-        has_right ? impl->CommitScreens(secondary_view, has_overlay, true, uneven) : present_set;
+        has_right ? impl->CommitScreens(secondary_view, has_overlay, true, uneven, overlay_tex_even,
+                                        primary_linear)
+                  : present_set;
     const vk::DescriptorSet secondary_right_set =
         has_secondary_right
-            ? impl->CommitScreens(impl->secondary_right_tex.view, has_overlay, false, uneven)
+            ? impl->CommitScreens(impl->secondary_right_tex.view, has_overlay, false, uneven,
+                                  overlay_tex_even, primary_linear)
             : present_set;
 
     Common::XrPacer::Get().game_swaps.fetch_add(1, std::memory_order_relaxed);

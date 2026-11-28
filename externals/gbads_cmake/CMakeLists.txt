@@ -240,6 +240,7 @@ add_library(gbads_core STATIC
     "${GBADS_SRC_DIR}/mapcap.c"
     "${GBADS_SRC_DIR}/profiles.c"
     "${GBADS_SRC_DIR}/logo_masks.c"
+    "${GBADS_SRC_DIR}/climb.c"
     "${GBADS_SRC_DIR}/cheats.c"
     "${GBADS_SRC_DIR}/patch.c"
     "${GBADS_SRC_DIR}/config.c"
@@ -296,10 +297,11 @@ if (COMMAND target_disable_warnings)
     target_disable_warnings(gbads_core)
 endif()
 
-# gba-ds's game.c (its second screens) and logo.c, whole and unmodified, behind a host interface: README.md.
+# gba-ds's SDL-free second-screen module (second.c, hud.c, toggle.c, twins.c, workers.c, rgba.c)
+# and logo.c, whole and unmodified, behind a host interface: README.md.
 # POSIX only (pthread.h, dirent.h, typeof): without it a game has its maps alone.
 # AzaharVR: on Windows win32/ has what they use of POSIX.
-if ((CMAKE_SYSTEM_NAME STREQUAL "Linux" OR WIN32) AND EXISTS "${GBADS_SRC_DIR}/game.c"
+if ((CMAKE_SYSTEM_NAME STREQUAL "Linux" OR WIN32) AND EXISTS "${GBADS_SRC_DIR}/second.c"
     AND EXISTS "${GBADS_SRC_DIR}/logo.c")
     add_library(gbads_game STATIC EXCLUDE_FROM_ALL
         "${CMAKE_CURRENT_SOURCE_DIR}/game/gbads_game.c"
@@ -307,11 +309,12 @@ if ((CMAKE_SYSTEM_NAME STREQUAL "Linux" OR WIN32) AND EXISTS "${GBADS_SRC_DIR}/g
         "${CMAKE_CURRENT_SOURCE_DIR}/game/gbads_logo.c"
         "${CMAKE_CURRENT_SOURCE_DIR}/game/gbads_logo.h"
         "${CMAKE_CURRENT_SOURCE_DIR}/game/gbads_rename.h"
-        "${CMAKE_CURRENT_SOURCE_DIR}/game/gbads_ui_stubs.h"
-        "${CMAKE_CURRENT_SOURCE_DIR}/game/sdl/SDL.h"
+        "${GBADS_SRC_DIR}/hud.c"
+        "${GBADS_SRC_DIR}/toggle.c"
+        "${GBADS_SRC_DIR}/twins.c"
+        "${GBADS_SRC_DIR}/workers.c"
+        "${GBADS_SRC_DIR}/rgba.c"
     )
-    # Our SDL.h, ahead of any real one, for this object alone
-    target_include_directories(gbads_game BEFORE PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/game/sdl")
     target_include_directories(gbads_game PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/game")
     target_link_libraries(gbads_game PUBLIC gbads_core PRIVATE Threads::Threads)
     if (GBADS_MATH_LIBRARY)

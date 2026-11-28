@@ -52,10 +52,10 @@ extern "C" {
 #include "3ds/host/pd_items.h"
 #include "3ds/host/pd_mixer.h"
 #include "3ds/host/pd_session.h"
-#include "app/src/main/cpp/pk_call.h"
-#include "app/src/main/cpp/pk_flight.h"
-#include "app/src/main/cpp/pk_host.h"
-#include "app/src/main/cpp/pk_wide.h"
+#include "shared/src/commonMain/cpp/pk_call.h"
+#include "shared/src/commonMain/cpp/pk_flight.h"
+#include "shared/src/commonMain/cpp/pk_host.h"
+#include "shared/src/commonMain/cpp/pk_wide.h"
 #include "linux/field_items.h"
 #include "linux/fly.h"
 #include "linux/gb_field.h"
@@ -326,6 +326,7 @@ bool ReadRom(const std::string& path, std::vector<uint8_t>& rom) {
 bool AskOf(pd_action action, Ask& ask) {
     switch (action) {
     case PD_ACTION_NONE:
+    case PD_ACTION_FRONT_ROW:
         return false;
     case PD_ACTION_SETTINGS_CHANGED:
         ask = Ask::Settings;

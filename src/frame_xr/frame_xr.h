@@ -489,6 +489,7 @@ enum class MenuSetting {
     LayerDepth,  ///< `value`: 0 to kMaxLevel (layer_depth), per game too
     Ds3dDepth,   ///< `value`: 0 to 100 % (ds_3d_depth), per game too (DS games)
     InvertDepth, ///< `value`: 0 Off, 1 On (invert_depth), per game too
+    DepthEdges,  ///< `value`: 0 Stretch, 1 Crop, 2 Overscan, 3 Black (depth_edges), per game too
     DepthOn,     ///< `value`: 0 both screens, 1 top, 2 bottom (ds_depth_on), per game too
     DepthFollows, ///< `value`: 0 the DS's screens, 1 the slots (ds_depth_by_slot), per game too
     /// AzaharVR passthrough: `value` 0 Green, 1 Blue, 2 Magenta (vr_chroma_key_color, global)

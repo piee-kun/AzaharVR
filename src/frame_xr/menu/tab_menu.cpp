@@ -605,6 +605,8 @@ std::vector<Row> AllRowsFor(Tab tab, const MenuModel& m, SettingsSection section
                 rows.push_back(row(Id::DepthOn, RowKind::Segmented, std::clamp(m.depth_on, 0, 2)));
                 rows.push_back(row(Id::DepthFollows, RowKind::Segmented, m.depth_by_slot ? 1 : 0));
                 rows.push_back(row(Id::InvertDepth, RowKind::Switch, 0, m.invert_depth));
+                rows.push_back(
+                    row(Id::DepthEdges, RowKind::Segmented, std::clamp(m.depth_edges, 0, 3)));
                 // AzaharVR passthrough: DS, GBA and Game Boy games: the backmost layer
                 if (!Is3ds(m.core)) {
                     Row sky = row(Id::SeeThroughSky, RowKind::Switch, 0, m.see_through_sky);
@@ -835,6 +837,7 @@ SettingsSection SectionOf(Id id) {
     case Id::LayerDepth: // AzaharVR
     case Id::Ds3dDepth:
     case Id::InvertDepth:
+    case Id::DepthEdges:
     case Id::DepthOn:
     case Id::DepthFollows:
     case Id::AccurateImageCopies: // AzaharFrame accxfer
@@ -1039,6 +1042,7 @@ bool PerGameSetting(Id id) {
     case Id::LayerDepth:
     case Id::Ds3dDepth:
     case Id::InvertDepth:
+    case Id::DepthEdges:
     case Id::DepthOn:
     case Id::DepthFollows:
         return true;
@@ -1505,6 +1509,10 @@ const std::vector<std::string>& OptionsFor(Id id) {
         return kDepthOnChoices;
     case Id::DepthFollows:
         return kDepthFollowsChoices;
+    case Id::DepthEdges: {
+        static const std::vector<std::string> kDepthEdges{"Stretch", "Crop", "Overscan", "Black"};
+        return kDepthEdges;
+    }
     case Id::SecondScreen: {
         static const std::vector<std::string> kSecondScreen{"PokeDaisy", "GBA DS", "Off"};
         return kSecondScreen;
@@ -2065,6 +2073,8 @@ std::string LabelFor(Id id) {
         return "3D Depth";
     case Id::InvertDepth:
         return "Invert Depth";
+    case Id::DepthEdges:
+        return "Depth Edges";
     case Id::DepthOn:
         return kDepthOnLabel;
     case Id::DepthFollows:
@@ -2137,6 +2147,20 @@ std::string ExplainOption(Id id, int index) {
             break;
         }
     }
+    if (id == Id::DepthEdges) {
+        switch (index) {
+        case 0:
+            return "Extends the edge pixels to hide black bars.";
+        case 1:
+            return "Trims the uncovered edges into a clean window.";
+        case 2:
+            return "Shows off-screen map tiles on scrolling games.";
+        case 3:
+            return "Leaves uncovered edges black.";
+        default:
+            break;
+        }
+    }
     return "";
 }
 
@@ -2144,7 +2168,8 @@ bool HasOptionTips(Id id) {
     return id == Id::AccurateImageCopies || id == Id::MatchCamera ||
            id == Id::ScaleMode || // AzaharFrame fovscale
            id == Id::ControllersInFront || // AzaharFrame ctrlfront
-           id == Id::TriggerLayout;          // AzaharFrame kiufire
+           id == Id::TriggerLayout ||      // AzaharFrame kiufire
+           id == Id::DepthEdges;
 }
 
 std::string ExplainFor(Id id, const CoreCaps& core) {
@@ -2198,6 +2223,8 @@ std::string ExplainFor(Id id) {
                "distance, the background farthest back. Higher spreads them apart.";
     case Id::Ds3dDepth:
         return "How deep a DS game's 3D scenes look. Lower it if 2D text floats above the world.";
+    case Id::DepthEdges:
+        return "How the screen's edges fill when Layer Depth shifts layers apart.";
     case Id::FaceButtons:
         return "How A, B, X and Y map to the 3DS.";
     case Id::ControllerType: // AzaharVR pchelp

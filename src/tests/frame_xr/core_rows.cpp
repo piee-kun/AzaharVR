@@ -27,8 +27,8 @@ const std::set<Id> kOthersOnly{
     Id::RunIndoors,      Id::WildEncounters,   Id::ReusableTms,   Id::InstantText,
     Id::TradeEvolutions, Id::PokeHud,          Id::PokeDarkMode,  Id::BattleInfo,
     Id::BattleHints,     Id::OneTapMoves,      Id::BattleStyle,   Id::QuickMenuStyle,
-    Id::LayerDepth,      Id::Ds3dDepth,        Id::InvertDepth,   Id::DepthOn,
-    Id::DepthFollows};
+    Id::LayerDepth,      Id::Ds3dDepth,        Id::InvertDepth,   Id::DepthEdges,
+    Id::DepthOn,         Id::DepthFollows};
 
 /// Every console's.
 const std::set<Id> kCommon{
@@ -843,16 +843,28 @@ TEST_CASE("Core rows: Layer Depth", "[frame_xr][tabmenu]") {
 TEST_CASE("Core rows: Invert Depth goes with Layer Depth", "[frame_xr][tabmenu]") {
     CHECK(LabelFor(Id::InvertDepth) == "Invert Depth");
     CHECK(PerGameSetting(Id::InvertDepth));
+    CHECK(LabelFor(Id::DepthEdges) == "Depth Edges");
+    CHECK(PerGameSetting(Id::DepthEdges));
+    CHECK(OptionsFor(Id::DepthEdges) ==
+          std::vector<std::string>{"Stretch", "Crop", "Overscan", "Black"});
+    CHECK(HasOptionTips(Id::DepthEdges));
+    for (int i = 0; i < 4; ++i) {
+        CHECK(!ExplainOption(Id::DepthEdges, i).empty());
+    }
+    CHECK(!ExplainFor(Id::DepthEdges).empty());
     for (CoreCaps core : {CoreCaps::ForGBA(), CoreCaps::ForGB(), CoreCaps::ForNDS()}) {
-        const auto pressable = [&core](int level) { // there only with Layer Depth on
+        const auto pressable = [&core](int level, Id id) { // there only with Layer Depth on
             MenuModel m = Game(core);
             m.layer_depth = level;
-            return Pressable(m, SettingsView(SettingsSection::Graphics), Id::InvertDepth);
+            return Pressable(m, SettingsView(SettingsSection::Graphics), id);
         };
-        CHECK(!pressable(2));
+        CHECK(!pressable(2, Id::InvertDepth));
+        CHECK(!pressable(2, Id::DepthEdges));
         core.layer_depth = true;
-        CHECK(!pressable(0));
-        CHECK(pressable(1));
+        CHECK(!pressable(0, Id::InvertDepth));
+        CHECK(pressable(1, Id::InvertDepth));
+        CHECK(!pressable(0, Id::DepthEdges));
+        CHECK(pressable(1, Id::DepthEdges));
     }
 }
 

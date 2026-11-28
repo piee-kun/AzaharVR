@@ -18,18 +18,18 @@ using namespace FrameCores;
 
 namespace {
 
-// Every gba-ds profile, by its first code
+// Every gba-ds profile with a second-screen picture, by its first code
 constexpr std::array kMapGames{
-    "A2CE", "A3AE", "A3UJ", "A4ND", "A7KE", "A88E", "AA2E", "AAME", "AAUJ", "AB2E", "AB4E", "ABFE",
-    "ACHE", "AE2E", "AE7E", "AFEJ", "AFXE", "AGFD", "AGSD", "ALDE", "ALFE", "ALGE", "AMAE", "AMTE",
-    "AREE", "ASEE", "AT3D", "ATOE", "AVSE", "AW2E", "AWAE", "AWRE", "AX4E", "AXPD", "AXPE", "AXPI",
-    "AY5E", "AZ2E", "AZLE", "B8CE", "B8KE", "BD6E", "BDTE", "BE8E", "BENE", "BFFE", "BG3E", "BGDE",
-    "BGW1", "BGW2", "BHTE", "BKZE", "BM5E", "BMXE", "BPED", "BPEI", "BPGD", "BPGE", "BPGI", "BRLE",
-    "BSKE", "BY3J", "BY6E", "BY7E", "BYIJ", "BZ4E", "BZ5E", "BZ6E", "BZME", "U3IE",
+    "A2CE", "A3AE", "A3UJ", "A4ND", "A5TJ", "A7KE", "A88E", "AA2E", "AAME", "AAUJ", "AB2E", "AB4E",
+    "ABFE", "ACHE", "AE2E", "AE7E", "AFEJ", "AFXE", "AGFD", "AGSD", "ALDE", "ALFE", "ALGE", "AMAE",
+    "AMTE", "AREE", "ASEE", "AT3D", "ATOE", "AVSE", "AW2E", "AWAE", "AWRE", "AX4E", "AXPD", "AXPE",
+    "AXPI", "AY5E", "AZ2E", "AZLE", "B8CE", "B8KE", "B8ME", "BD6E", "BDTE", "BE8E", "BENE", "BFFE",
+    "BG3E", "BGDE", "BGW1", "BGW2", "BHTE", "BKZE", "BM5E", "BMXE", "BPED", "BPEI", "BPGD", "BPGE",
+    "BPGI", "BRLE", "BSKE", "BY3J", "BY6E", "BY7E", "BYIJ", "BZ4E", "BZ5E", "BZ6E", "BZME", "U3IE",
 };
-constexpr std::array kGamesWithoutMap{ // the HUD, a goal sheet, a table or a compilation
-    "A2GE", "A2NE", "A3VE", "AFZC", "AMKE", "AMWE", "ANXE", "ASOE", "ATHD", "AVRE", "B3SE", "BCNE",
-    "BFTJ", "BFZE", "BGWJ", "BPPE",
+constexpr std::array kGamesWithoutMap{ // the HUD, a goal sheet, a table, a climb or a compilation
+    "A2GE", "A2NE", "A3VE", "ACFE", "AFZC", "AMKE", "AMWE", "ANXE", "ASOE", "ASTJ", "ATHD", "AVFJ",
+    "AVRE", "B24E", "B3DJ", "B3SE", "BBKE", "BCNE", "BFTJ", "BFZE", "BGWJ", "BMVE", "BPPE", "CSAE",
 };
 
 } // namespace
@@ -69,7 +69,7 @@ TEST_CASE("HasTwoScreens by system and game code", "[frame_cores]") {
 }
 
 TEST_CASE("HasTwoScreens for every gba-ds game", "[frame_cores]") {
-    CHECK(kMapGames.size() + kGamesWithoutMap.size() == 86);
+    CHECK(kMapGames.size() + kGamesWithoutMap.size() == 96);
     for (const char* code : kMapGames) {
         INFO(code);
         CHECK(HasTwoScreens(CoreKind::GBA, code));
@@ -93,8 +93,9 @@ TEST_CASE("GbaDsScreenAvailable: a map, or what game.c draws", "[frame_cores]") 
     f.profile_found = true;
     f.logo_only = true;
     CHECK_FALSE(GbaDsScreenAvailable(f, true)); // the logo alone
-    for (bool MapScreenFacts::*what : {&MapScreenFacts::hud, &MapScreenFacts::sheet,
-                                       &MapScreenFacts::table, &MapScreenFacts::pick}) {
+    for (bool MapScreenFacts::*what :
+         {&MapScreenFacts::hud, &MapScreenFacts::sheet, &MapScreenFacts::table,
+          &MapScreenFacts::climb, &MapScreenFacts::pick}) {
         MapScreenFacts one = f;
         one.*what = true;
         CHECK(GbaDsScreenAvailable(one, true));
@@ -147,13 +148,15 @@ TEST_CASE("BadgeRule: a companion or gba-ds gives Two Screens, GBA and Game Boy 
 TEST_CASE("MayBePokeDaisy: which games are read whole", "[frame_cores]") {
     RomInfo info{};
     info.kind = CoreKind::GBA;
-    for (const char* code : {"BPRE", "BPGJ", "BPED", "AXVE", "AXPS"}) {
+    for (const char* code : {"BPRE", "BPGJ", "BPED", "AXVE", "AXPS", "PUVV", "ROWE", "GAIA", "TMT2"}) {
         info.game_code = code;
         CHECK(MayBePokeDaisy(info));
     }
     info.game_code = "AGSE"; // Golden Sun
     CHECK_FALSE(MayBePokeDaisy(info));
     info.title = "POKEMON SOME"; // a hack with a code of its own
+    CHECK(MayBePokeDaisy(info));
+    info.title = "SUPER MARIOMON";
     CHECK(MayBePokeDaisy(info));
     info = {};
     info.kind = CoreKind::GBA; // homebrew: no code, no title

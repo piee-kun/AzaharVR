@@ -179,4 +179,15 @@ TEST_CASE("LayerDepth: the pictures are cut, or their layers end; never both",
         CHECK(EdgeShift(shift, 240) == (cut ? Approx(shift / 240.0) : Approx(0.0)));
         CHECK(EdgeColumns(shift) == (cut ? 0 : shift));
     }
+    // Depth Edges modes on positive (normal) shifts:
+    CHECK(EdgeColumns(6, EdgeMode::Stretch) == 6);
+    CHECK(EdgeShift(6, 240, EdgeMode::Stretch) == Approx(0.0));
+    CHECK(EdgeColumns(6, EdgeMode::Crop) == 0);
+    CHECK(EdgeShift(6, 240, EdgeMode::Crop) == Approx(6.0 / 240.0));
+    // Odd shift in Crop rounds up to 2 * EyeShift(5, Right) = 6 for symmetric hi-res trim
+    CHECK(EdgeShift(5, 256, EdgeMode::Crop) == Approx(6.0 / 256.0));
+    CHECK(EdgeColumns(6, EdgeMode::Overscan) == 0);
+    CHECK(EdgeShift(6, 240, EdgeMode::Overscan) == Approx(0.0));
+    CHECK(EdgeColumns(6, EdgeMode::Black) == 6);
+    CHECK(EdgeShift(6, 240, EdgeMode::Black) == Approx(0.0));
 }

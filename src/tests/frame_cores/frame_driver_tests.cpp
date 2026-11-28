@@ -612,8 +612,10 @@ TEST_CASE("Layer Depth: the eyes' pictures without what is beyond the game's", "
             CHECK(eye.height == 144);
             CHECK((eye.stride_pixels ? eye.stride_pixels : eye.width) == (stride ? stride : width));
         }
-        CHECK(eyes.left.pixels == left.pixels + columns);
-        CHECK(eyes.right.pixels == right.pixels + (cut > 0 ? columns : 0));
+        const uint32_t left_trim = cut > 0 ? columns / 2 : columns;
+        const uint32_t right_trim = cut > 0 ? columns / 2 : 0;
+        CHECK(eyes.left.pixels == left.pixels + left_trim);
+        CHECK(eyes.right.pixels == right.pixels + right_trim);
         CHECK(AltShowsStereo(eyes.left, eyes.right));
     }
     // One eye's picture only

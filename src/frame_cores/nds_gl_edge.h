@@ -34,10 +34,21 @@ inline bool PatchCompositor(std::string& source) {
         return true;
     };
     return put("int MosaicX = 0;", R"(uniform uvec4 uEdge;
+uniform int uEdgeStretch;
 
 bool BeyondBy(int shift, int x)
 {
     return shift >= 0 ? x < shift : x >= 256 + shift;
+}
+
+vec2 EdgeCoord(int bg, vec2 coord, int x)
+{
+    if (uEdgeStretch == 0 || (bg == 0 && uEnable3D) || uBGPrio[bg] < 0)
+        return coord;
+    int shift = int(uEdge[uBGPrio[bg]]);
+    if (!BeyondBy(shift, x))
+        return coord;
+    return vec2(shift >= 0 ? float(shift) + 0.5 : float(256 + shift) - 0.5, coord.y);
 }
 
 bool Beyond(int mask, int x)
@@ -55,16 +66,35 @@ bool Beyond(int mask, int x)
 }
 
 )") &&
+           [&source]() {
+               const std::string_view from =
+                   "    layercol[0] = BG0CalcAndFetch(bgcoord, line);\n"
+                   "    layercol[1] = BG1CalcAndFetch(bgcoord, line);\n"
+                   "    layercol[2] = BG2CalcAndFetch(bgcoord, line);\n"
+                   "    layercol[3] = BG3CalcAndFetch(bgcoord, line);";
+               const std::string_view to =
+                   "    layercol[0] = BG0CalcAndFetch(EdgeCoord(0, bgcoord, xpos), line);\n"
+                   "    layercol[1] = BG1CalcAndFetch(EdgeCoord(1, bgcoord, xpos), line);\n"
+                   "    layercol[2] = BG2CalcAndFetch(EdgeCoord(2, bgcoord, xpos), line);\n"
+                   "    layercol[3] = BG3CalcAndFetch(EdgeCoord(3, bgcoord, xpos), line);";
+               const std::size_t place = source.find(from);
+               if (place == std::string::npos ||
+                   source.find(from, place + from.size()) != std::string::npos) {
+                   return false;
+               }
+               source.replace(place, from.size(), to);
+               return true;
+           }() &&
            put("    int winmask = uScanline[line].WinMask;",
                R"(    if (layercol[4].a > 0 && BeyondBy(int(uEdge[objflags.a & 3]), xpos))
         layercol[4] = vec4(0);
 
 )") &&
-           put("    int effect = 0;", std::string{R"(    if (Beyond(mask1, xpos))
+           put("    int effect = 0;", std::string{R"(    if (uEdgeStretch == 0 && Beyond(mask1, xpos))
         return )"}
                                               .append(kNothing) +
                                           R"(;
-    if (Beyond(mask2 >> 8, xpos))
+    if (uEdgeStretch == 0 && Beyond(mask2 >> 8, xpos))
         col2 = ivec4(0);
 
 )");

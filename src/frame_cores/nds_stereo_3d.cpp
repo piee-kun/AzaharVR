@@ -155,6 +155,7 @@ NdsDepth::SceneShift NdsEye3D::Prepare(const NdsDepth::Depth& depth, int screen,
     offset = NdsDepth::SceneOffset(room, eye);
     far_shift = NdsDepth::EyeShift(room.farthest, eye);
     left_end = eye == NdsDepth::Eye::Right || depth.layers[3] < 0;
+    blank_edge = depth.edge_mode == Common::LayerDepth::EdgeMode::Black;
     Scene();
     const NdsDepth::SceneShift shift = NdsDepth::MakeScene(room, view, depth.scene_depth);
     FillScene(shift);
@@ -164,6 +165,9 @@ NdsDepth::SceneShift NdsEye3D::Prepare(const NdsDepth::Depth& depth, int screen,
 /// What is behind the scene has no more at the edge than the game has; it would be in the columns
 /// it is moved by.
 void NdsEye3D::EndAtEdge(u32* row, int line) const {
+    if (!blank_edge) {
+        return;
+    }
     const NdsDepth::SceneEnds ends = Ends(NdsDepth::ScrollOf(GPU3D.RenderXPos));
     const auto clear = [&](int from, int to) {
         for (int x = from; x < to; ++x) {

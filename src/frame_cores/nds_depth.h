@@ -657,13 +657,27 @@ constexpr bool KeepsRightPicture(bool engine_a, bool has_scene_picture, bool sam
 constexpr bool kCutsEdge = false;
 
 /// FrameOutput::layer_shift of a picture whose farthest layer is `farthest` pixels to the right.
-constexpr float EdgeShift(int farthest) {
-    return kCutsEdge || farthest < 0 ? static_cast<float>(farthest) / kWidth : 0.0f;
+constexpr float EdgeShift(int farthest,
+                          Common::LayerDepth::EdgeMode mode = Common::LayerDepth::EdgeMode::Black) {
+    if (farthest < 0) {
+        return static_cast<float>(farthest) / kWidth;
+    }
+    if (farthest > 0 && (kCutsEdge || mode == Common::LayerDepth::EdgeMode::Crop)) {
+        const int trim = kCutsEdge ? farthest : 2 * EyeShift(farthest, Eye::Right);
+        return static_cast<float>(trim) / kWidth;
+    }
+    return 0.0f;
 }
 
-/// The shifts to blank the eye's edge by.
-constexpr LayerShifts EdgeLayers(const LayerShifts& layers, Eye eye) {
-    return kCutsEdge || layers[3] < 0 ? LayerShifts{} : EyeLayers(layers, eye);
+/// The shifts to blank or stretch the eye's edge by (zero in Crop and Overscan, or inverted).
+constexpr LayerShifts EdgeLayers(
+    const LayerShifts& layers, Eye eye,
+    Common::LayerDepth::EdgeMode mode = Common::LayerDepth::EdgeMode::Black) {
+    if (kCutsEdge || layers[3] < 0 || mode == Common::LayerDepth::EdgeMode::Crop ||
+        mode == Common::LayerDepth::EdgeMode::Overscan) {
+        return LayerShifts{};
+    }
+    return EyeLayers(layers, eye);
 }
 
 /// The columns that are the shift's alone, at the left edge or the right one: what the game has in
@@ -728,15 +742,18 @@ struct Depth {
     LayerShifts layers{};
     int32_t convergence = 0; ///< a fixed one for the game; 0: the scene's own view (ViewTrack)
     uint32_t scene_depth = 100; ///< 3D scene depth strength (0 to 100 %)
+    Common::LayerDepth::EdgeMode edge_mode = Common::LayerDepth::EdgeMode::Black;
     constexpr bool operator==(const Depth&) const = default;
 };
 
 /// The one place that turns the level (0 to kMaxLevel), the limit from the IPD and the screen's
-/// width (Common::LayerDepth::MaxShift), Invert Depth, a game's fixed convergence (if any), and
-/// the 3D scene depth percentage into shifts.
+/// width (Common::LayerDepth::MaxShift), Invert Depth, a game's fixed convergence (if any),
+/// the 3D scene depth percentage, and the edge mode into shifts.
 constexpr Depth MakeDepth(uint32_t level, float max_shift, bool inverted = false,
                           int32_t convergence = 0, Screens screens = {},
-                          uint32_t scene_depth = 100) {
+                          uint32_t scene_depth = 100,
+                          Common::LayerDepth::EdgeMode edge_mode =
+                              Common::LayerDepth::EdgeMode::Black) {
     Depth depth;
     depth.on = level > 0 && max_shift > 0.0f && screens.Any();
     if (depth.on) {
@@ -747,6 +764,7 @@ constexpr Depth MakeDepth(uint32_t level, float max_shift, bool inverted = false
         }
         depth.convergence = convergence;
         depth.scene_depth = std::min<uint32_t>(scene_depth, 100u);
+        depth.edge_mode = edge_mode;
     }
     return depth;
 }
