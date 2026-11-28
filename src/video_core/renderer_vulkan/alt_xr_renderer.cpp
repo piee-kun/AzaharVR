@@ -175,10 +175,17 @@ struct AltXrRenderer::Impl {
         return set;
     }
 
-    void PresentToWindow(bool overlay) {
+    /// `right`, `secondary_right`: the window's right half gets the right eye's picture of the
+    /// Primary or Secondary Screen (side by side 3D).
+    void PresentToWindow(bool overlay, bool right = false, bool secondary_right = false) {
         const auto start = std::chrono::steady_clock::now();
         const vk::DescriptorSet screens = CommitScreens(secondary_tex.view, overlay);
-        window_target->Draw(*vertex_buffer, screens, overlay);
+        const vk::DescriptorSet right_screens =
+            right || secondary_right
+                ? CommitScreens(secondary_right ? secondary_right_tex.view : secondary_tex.view,
+                                overlay, right)
+                : screens;
+        window_target->Draw(*vertex_buffer, screens, overlay, right_screens);
         const auto game = Layout::GetAltScreens();
         if (secondary_window && !sink && game && game->HasBottom() &&
             Settings::values.layout_option.GetValue() == Settings::LayoutOption::SeparateWindows) {
@@ -187,7 +194,7 @@ struct AltXrRenderer::Impl {
                     *secondary_window, *instance, *scheduler, present_vertex_shader,
                     *present_pipeline_layout);
             }
-            secondary_target->Draw(*vertex_buffer, screens, overlay);
+            secondary_target->Draw(*vertex_buffer, screens, overlay, right_screens);
         }
         window_presented = std::chrono::steady_clock::now();
         if (sink) {
@@ -1017,13 +1024,26 @@ bool AltXrRenderer::Present(const AltScreenImage& whole, const AltScreenImage& w
             std::chrono::steady_clock::now() - impl->window_presented < kSkippableInterval) {
             return true;
         }
-        impl->PickScales(whole, whole_secondary, overlay.HasPicture() || impl->overlay_tex.view);
-        if (!impl->TakeImage(impl->primary_tex, whole) ||
-            (whole_secondary.HasPicture() &&
-             !impl->TakeImage(impl->secondary_tex, whole_secondary))) {
+        // Side by side 3D: each half of the window gets its eye's picture, uncut (the window's
+        // halves keep their places; Layer Depth's empty edge columns show at the sides).
+        const bool sbs = ShowsWindowStereo();
+        const bool stereo = sbs && AltShowsStereo(whole, whole_right);
+        const bool secondary_stereo = sbs && whole_secondary.HasPicture() &&
+                                      AltShowsStereo(whole_secondary, whole_secondary_right);
+        const AltScreenImage& left = stereo ? AltLeft(whole, primary_eyes) : whole;
+        const AltScreenImage& secondary_left =
+            secondary_stereo ? AltLeft(whole_secondary, secondary_eyes) : whole_secondary;
+        impl->PickScales(left, secondary_left, overlay.HasPicture() || impl->overlay_tex.view);
+        if (!impl->TakeImage(impl->primary_tex, left) ||
+            (secondary_left.HasPicture() &&
+             !impl->TakeImage(impl->secondary_tex, secondary_left))) {
             return false;
         }
-        impl->PresentToWindow(impl->UploadOverlay(overlay));
+        // Failed: both halves get the left eye's picture. All uploads before the sets.
+        const bool has_right = stereo && impl->TakeImage(impl->right_tex, whole_right);
+        const bool has_secondary_right =
+            secondary_stereo && impl->TakeImage(impl->secondary_right_tex, whole_secondary_right);
+        impl->PresentToWindow(impl->UploadOverlay(overlay), has_right, has_secondary_right);
         return true;
     }
     VideoCore::XrScreenSink* const sink = impl->sink;
@@ -1185,7 +1205,16 @@ void AltXrRenderer::SetSharpPixels(bool on) {
 }
 
 bool AltXrRenderer::ShowsSecondaryStereo() const {
-    return ShowsInVr() && !impl->secondary_stereo_failed;
+    return (ShowsInVr() && !impl->secondary_stereo_failed) || ShowsWindowStereo();
+}
+
+bool AltXrRenderer::ShowsWindowStereo() const {
+    if (!IsReady() || impl->XrShowsScreens() || !impl->window_target) {
+        return false;
+    }
+    const auto mode = Settings::values.render_3d.GetValue();
+    return mode == Settings::StereoRenderOption::SideBySide ||
+           mode == Settings::StereoRenderOption::SideBySideFull;
 }
 
 bool AltXrRenderer::IsReady() const {

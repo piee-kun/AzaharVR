@@ -23,8 +23,10 @@ public:
 
     /// Draws and queues one frame. `screens` has the Primary Screen at 0 and the Secondary Screen
     /// at 2, as the 3DS's have them. `overlay`: the Primary Screen has an overlay over it, at
-    /// kAltOverlaySlot.
-    void Draw(StreamBuffer& vertex_buffer, vk::DescriptorSet screens, bool overlay);
+    /// kAltOverlaySlot. `right_screens`: the same for the right half in side by side 3D (null:
+    /// `screens`).
+    void Draw(StreamBuffer& vertex_buffer, vk::DescriptorSet screens, bool overlay,
+              vk::DescriptorSet right_screens = {});
 
     /// Queues an empty frame: the window while the headset shows the screens.
     void Clear(StreamBuffer& vertex_buffer, vk::DescriptorSet screens);
@@ -34,9 +36,10 @@ public:
 
 private:
     void DrawLayout(const Layout::FramebufferLayout& layout, StreamBuffer& vertex_buffer,
-                    vk::DescriptorSet screens, bool overlay);
+                    vk::DescriptorSet screens, bool overlay, vk::DescriptorSet right_screens = {});
     void DrawScreen(const Layout::FramebufferLayout& layout, StreamBuffer& vertex_buffer,
-                    int screen_id, const Common::Rectangle<u32>& rect, float opacity);
+                    int screen_id, const Common::Rectangle<u32>& rect, float opacity,
+                    vk::DescriptorSet screens = {}, vk::DescriptorSet right_screens = {});
     void BuildPipeline();
     void BuildOverlayPipeline();
 

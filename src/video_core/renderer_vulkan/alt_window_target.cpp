@@ -69,11 +69,11 @@ void AltWindowTarget::BuildOverlayPipeline() {
 }
 
 void AltWindowTarget::Draw(StreamBuffer& vertex_buffer, vk::DescriptorSet screens,
-                           bool overlay) {
+                           bool overlay, vk::DescriptorSet right_screens) {
     if (overlay && !overlay_pipeline) {
         BuildOverlayPipeline();
     }
-    DrawLayout(window.GetFramebufferLayout(), vertex_buffer, screens, overlay);
+    DrawLayout(window.GetFramebufferLayout(), vertex_buffer, screens, overlay, right_screens);
 }
 
 void AltWindowTarget::Clear(StreamBuffer& vertex_buffer, vk::DescriptorSet screens) {
@@ -91,7 +91,7 @@ bool AltWindowTarget::Resized() const {
 
 void AltWindowTarget::DrawLayout(const Layout::FramebufferLayout& layout,
                                  StreamBuffer& vertex_buffer, vk::DescriptorSet screens,
-                                 bool overlay) {
+                                 bool overlay, vk::DescriptorSet right_screens) {
     drawn_width = layout.width;
     drawn_height = layout.height;
     Frame* const frame = present_window.GetRenderFrame();
@@ -141,7 +141,8 @@ void AltWindowTarget::DrawLayout(const Layout::FramebufferLayout& layout,
             if (overlay) {
                 bind(overlay_pipeline);
             }
-            DrawScreen(layout, vertex_buffer, kPrimary, rect, layout.top_opacity);
+            DrawScreen(layout, vertex_buffer, kPrimary, rect, layout.top_opacity, screens,
+                       right_screens);
             if (overlay) {
                 bind(pipeline);
             }
@@ -149,7 +150,8 @@ void AltWindowTarget::DrawLayout(const Layout::FramebufferLayout& layout,
     };
     const auto bottom = [&](const Common::Rectangle<u32>& rect) {
         if (layout.bottom_screen_enabled) {
-            DrawScreen(layout, vertex_buffer, kSecondary, rect, layout.bottom_opacity);
+            DrawScreen(layout, vertex_buffer, kSecondary, rect, layout.bottom_opacity, screens,
+                       right_screens);
         }
     };
     // The 3DS's order: the second layer, which may be see-through, over the first.
@@ -173,13 +175,15 @@ void AltWindowTarget::DrawLayout(const Layout::FramebufferLayout& layout,
 
 void AltWindowTarget::DrawScreen(const Layout::FramebufferLayout& layout,
                                  StreamBuffer& vertex_buffer, int screen_id,
-                                 const Common::Rectangle<u32>& rect, float opacity) {
+                                 const Common::Rectangle<u32>& rect, float opacity,
+                                 vk::DescriptorSet screens, vk::DescriptorSet right_screens) {
     float x = static_cast<float>(rect.left);
     float w = static_cast<float>(rect.GetWidth());
     const float y = static_cast<float>(rect.top);
     const float h = static_cast<float>(rect.GetHeight());
 
-    // Side by side 3D shows each eye the same picture.
+    // Side by side 3D: the right half has the right eye's pictures (`right_screens`) where the
+    // game has them (Layer Depth); else each eye sees the same picture.
     const float half = static_cast<float>(layout.width / 2);
     const bool side_by_side = layout.render_3d_mode == Settings::StereoRenderOption::SideBySide;
     const bool both_halves =
@@ -195,7 +199,15 @@ void AltWindowTarget::DrawScreen(const Layout::FramebufferLayout& layout,
     info.screen_id_l = screen_id;
     info.screen_id_r = screen_id;
 
+    const bool own_right = both_halves && right_screens && screens && right_screens != screens;
     for (int eye = 0; eye < (both_halves ? 2 : 1); eye++, x += half) {
+        if (own_right) {
+            scheduler.Record([set = eye == 0 ? screens : right_screens,
+                              pipe_layout = pipeline_layout](vk::CommandBuffer cmdbuf) {
+                cmdbuf.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipe_layout, 0, set,
+                                          {});
+            });
+        }
         const auto vertices = AltScreenQuad(x, y, w, h, layout.is_rotated);
         const u32 size = static_cast<u32>(sizeof(vertices));
         auto [data, offset, invalidate] = vertex_buffer.Map(size, 16);
@@ -215,6 +227,12 @@ void AltWindowTarget::DrawScreen(const Layout::FramebufferLayout& layout,
                                  0, sizeof(info), &info);
             cmdbuf.bindVertexBuffers(0, buffer, {0});
             cmdbuf.draw(4, 1, first, 0);
+        });
+    }
+    if (own_right) { // the next screen's draws start from the left eye's again
+        scheduler.Record([screens, pipe_layout = pipeline_layout](vk::CommandBuffer cmdbuf) {
+            cmdbuf.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, pipe_layout, 0, screens,
+                                      {});
         });
     }
 }

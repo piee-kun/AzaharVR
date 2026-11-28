@@ -658,15 +658,17 @@ struct AltCoreHost::Impl {
         }
     }
 
-    /// The window never shows a right eye's picture: none is drawn for it.
+    /// The window shows a right eye's picture only side by side (SBS, SBS Full), where no
+    /// headset's IPD limits the layers; else none is drawn for it.
     float MaxLayerShift() const {
         namespace LayerDepth = Common::LayerDepth;
         if (!renderer) {
             return LayerDepth::kNoLimit;
         }
-        return renderer->ShowsInVr()
-                   ? LayerDepth::Get().max_shift.load(std::memory_order_relaxed)
-                   : 0.0f;
+        if (renderer->ShowsInVr()) {
+            return LayerDepth::Get().max_shift.load(std::memory_order_relaxed);
+        }
+        return renderer->ShowsWindowStereo() ? LayerDepth::kNoLimit : 0.0f;
     }
 
     void ExecuteSingleFrameLocked(double& frame_time_ms_out) {
