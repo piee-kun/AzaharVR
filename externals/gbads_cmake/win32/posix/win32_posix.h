@@ -91,13 +91,22 @@ ssize_t readlink(const char* path, char* out, size_t size); /* there are none */
 #define W_OK 2
 #define R_OK 4
 
+/* d_type as glibc's: DT_UNKNOWN (a reparse point: stat it), DT_DIR or DT_REG */
+#define DT_UNKNOWN 0
+#define DT_DIR 4
+#define DT_REG 8
 struct dirent {
+    unsigned char d_type;
     char d_name[260 * 3 + 1];
 };
 typedef struct wp_DIR DIR;
 DIR* opendir(const char* path);
 struct dirent* readdir(DIR* dir);
 int closedir(DIR* dir);
+
+/* ---- sysconf: only _SC_NPROCESSORS_ONLN (the logical processors); others -1, EINVAL */
+#define _SC_NPROCESSORS_ONLN 84
+long sysconf(int name);
 
 /* ---- time */
 enum { CLOCK_REALTIME, CLOCK_MONOTONIC, CLOCK_THREAD_CPUTIME_ID };
