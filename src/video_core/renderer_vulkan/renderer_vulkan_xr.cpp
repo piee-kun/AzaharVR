@@ -264,7 +264,9 @@ bool RendererVulkan::RenderToXr() {
         if (screen_id == static_cast<u32>(VideoCore::XrScreen::Bottom)) { // AzaharFrame kiupowers
             target.height = VideoCore::KiuPowers::PictureHeight(target.width, target.height);
         }
-        scheduler.Record([target, present_set, renderpass = xr_target->RenderPass(),
+        const float clear_alpha =
+            screen_id < 2 && see_through == ST::Mode::Alpha ? 0.0f : 1.0f;
+        scheduler.Record([target, present_set, clear_alpha, renderpass = xr_target->RenderPass(),
                           pipeline = xr_target->Pipeline(),
                           layout = *present_pipeline_layout](vk::CommandBuffer cmdbuf) {
             const vk::Viewport viewport = {
@@ -282,7 +284,7 @@ bool RendererVulkan::RenderToXr() {
             if (target.begin_pass) {
                 // The whole image: a packed top screen's gap between the eyes is cleared too.
                 const vk::ClearValue clear{
-                    .color = vk::ClearColorValue{.float32 = std::array{0.f, 0.f, 0.f, 1.f}}};
+                    .color = vk::ClearColorValue{.float32 = std::array{0.f, 0.f, 0.f, clear_alpha}}};
                 const vk::RenderPassBeginInfo begin_info = {
                     .renderPass = renderpass,
                     .framebuffer = target.framebuffer,

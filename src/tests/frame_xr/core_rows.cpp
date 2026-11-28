@@ -31,7 +31,7 @@ const std::set<Id> kOthersOnly{
 /// Every console's.
 const std::set<Id> kCommon{
     Id::CoreHeader,       Id::ImportSave,         Id::ScreenCurve,   Id::Background,
-    Id::SeeThroughSky, // AzaharVR passthrough: 3DS Immersive; else under Layer Depth
+    Id::SeeThroughSky, // AzaharVR passthrough: Graphics (3DS; else under Layer Depth)
     Id::WindowScale,      Id::FaceButtons,        Id::ShowControllers,
     Id::ControllersInFront, Id::FastForwardSpeed, Id::FastForwardAudio,
     Id::MoreSettings,     Id::SwitchToFlat,       Id::HelpHeader,    Id::ReportProblem,
@@ -449,11 +449,12 @@ TEST_CASE("Sections: a 3DS game's rows, in order", "[frame_xr][tabmenu]") {
     CHECK(RowIds(Tab::Settings, m, SettingsSection::Graphics) ==
           std::vector<Id>{Id::Depth3d, Id::InternalResolution, Id::DynamicResolution,
                           Id::TextureFilter, Id::AsyncShaders, Id::AccurateImageCopies,
-                          Id::ExperimentalHeader, Id::MotionClarityNormal, Id::MatchBottomNormal});
+                          Id::ExperimentalHeader, Id::SeeThroughSky, Id::MotionClarityNormal,
+                          Id::MatchBottomNormal});
     const std::vector<Id> immersive{
         Id::ImmersiveMode,  Id::FillView,      Id::WorldScale,         Id::FollowScreen,
         Id::ScaleMode,      Id::ScaleX,        Id::ScaleY,             Id::MarginX,
-        Id::MarginY,        Id::GameFov,       Id::MatchCamera,        Id::SeeThroughSky,
+        Id::MarginY,        Id::GameFov,       Id::MatchCamera,
         Id::ExperimentalHeader,
         Id::ScreenAsPanel,  Id::HudSpacingX,   Id::HudSpacingY,        Id::MotionClarity,
         Id::MatchBottom,    Id::FoveatedRendering};

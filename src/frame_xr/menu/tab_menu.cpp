@@ -604,6 +604,15 @@ std::vector<Row> AllRowsFor(Tab tab, const MenuModel& m, SettingsSection section
                     rows.push_back(sky);
                 }
             }
+            // AzaharVR passthrough: 3DS games (both normal 3D and immersive modes); greyed while
+            // the Background is Black (or Passthrough where the runtime does not offer it).
+            if (Is3ds(m.core)) {
+                Row sky = row(Id::SeeThroughSky, RowKind::Switch, 0, m.see_through_sky);
+                if (sky.lock == Lock::None) {
+                    sky.lock = SeeThroughSkyLock(m.passthrough_ok, m.background);
+                }
+                rows.push_back(sky);
+            }
             // AzaharFrame fixa: Motion Clarity in the Off and Wide modes (vr_motion_clarity_normal),
             // never locked: in the Full modes it does nothing (Immersive has their own row).
             {
@@ -681,15 +690,6 @@ std::vector<Row> AllRowsFor(Tab tab, const MenuModel& m, SettingsSection section
         rows.push_back(fov);
         // AzaharFrame depth, fovonce: Off | Set Once | Always
         rows.push_back(full(row(Id::MatchCamera, RowKind::Segmented, m.match_camera)));
-        // AzaharVR passthrough: See-Through Sky, in every mode; greyed while the Background is
-        // Black (or Passthrough where the runtime does not offer it: black too).
-        if (Is3ds(m.core)) {
-            Row sky = row(Id::SeeThroughSky, RowKind::Switch, 0, m.see_through_sky);
-            if (sky.lock == Lock::None) {
-                sky.lock = SeeThroughSkyLock(m.passthrough_ok, m.background);
-            }
-            rows.push_back(sky);
-        }
         rows.push_back(row(Id::ExperimentalHeader, RowKind::Header));
         // AzaharFrame projdef: how the Primary screen is drawn in the Full modes, never locked;
         // while Motion Clarity is on here it takes the panel in the Full modes, and the row says
@@ -830,6 +830,7 @@ SettingsSection SectionOf(Id id) {
     case Id::AsyncShaders:
     case Id::MotionClarityNormal: // AzaharFrame fixa
     case Id::MatchBottomNormal:
+    case Id::SeeThroughSky: // AzaharVR passthrough
         return SettingsSection::Graphics;
     case Id::ImmersiveMode:
     case Id::AngelsAimLink: // AzaharFrame kiuaim
@@ -890,7 +891,6 @@ SettingsSection SectionOf(Id id) {
     case Id::KiuOverShoulder:
     case Id::KiuPitOpacity: // AzaharFrame kiu133
     case Id::KiuSnapTurn:
-    case Id::SeeThroughSky: // AzaharVR passthrough
         return SettingsSection::Immersive;
     case Id::CoreHeader: // AzaharVR
     case Id::GbaSolarLevel:

@@ -195,3 +195,155 @@ inline bool Patch(std::string& source) {
 }
 
 } // namespace FrameCores::NdsGlSky
+
+/**
+ * Interior 2D seam sealing over 1x: when shifting adjacent tiled backgrounds apart exposes a narrow
+ * backdrop gap (mask1 == 0x20, not at the screen edge) where the unshifted picture had no backdrop,
+ * fill from the farther neighbouring background so coplanar maps do not tear black lines.
+ */
+namespace FrameCores::NdsGlSeam {
+
+inline bool PatchCompositor(std::string& source) {
+    return NdsGlSky::ReplaceOnce(source, "vec4 CompositeLayers()", R"(uniform uvec4 uSeamShifts;
+
+vec4 SeamFetchBg(int bg, vec2 coord, int line)
+{
+    if (bg == 0) return BG0CalcAndFetch(coord, line);
+    if (bg == 1) return BG1CalcAndFetch(coord, line);
+    if (bg == 2) return BG2CalcAndFetch(coord, line);
+    return BG3CalcAndFetch(coord, line);
+}
+
+bool SeamTopBgAt(float x, float fy, int line, uint winsel, out ivec4 out_col, out int out_mask,
+                 out int out_prio, out int out_shift)
+{
+    if (x < 0.0 || x >= 256.0)
+        return false;
+    bool found = false;
+    out_col = ivec4(0);
+    out_mask = 0;
+    out_prio = 4;
+    out_shift = 0;
+    vec2 c = vec2(x, fy);
+    for (int prio = 3; prio >= 0; prio--)
+    {
+        for (int bg = 3; bg >= 0; bg--)
+        {
+            if ((uBGPrio[bg] == prio) && !(bg == 0 && uEnable3D) && uBGConfig[bg].Type == 1 &&
+                ((winsel & (1u << bg)) != 0u))
+            {
+                vec4 px = SeamFetchBg(bg, c, line);
+                if (px.a > 0.0)
+                {
+                    out_col = ivec4(px * 255.0) >> ivec4(2, 2, 2, 3);
+                    out_mask = (1 << bg);
+                    out_prio = prio;
+                    out_shift = int(uSeamShifts[prio]);
+                    found = true;
+                }
+            }
+        }
+    }
+    return found;
+}
+
+bool SeamUnshiftedCovered(float gx, float fy, int line, uint winsel)
+{
+    if (gx < 0.0 || gx >= 256.0)
+        return false;
+    for (int bg = 0; bg < 4; bg++)
+    {
+        int prio = uBGPrio[bg];
+        if (prio >= 0 && !(bg == 0 && uEnable3D) && uBGConfig[bg].Type == 1 &&
+            ((winsel & (1u << bg)) != 0u))
+        {
+            float sx = gx + float(int(uSeamShifts[prio]));
+            if (SeamFetchBg(bg, vec2(sx, fy), line).a > 0.0)
+                return true;
+        }
+    }
+    return false;
+}
+
+vec4 CompositeLayers())") &&
+           NdsGlSky::ReplaceOnce(source, "    int effect = 0;", R"(    if (mask1 == 0x20)
+    {
+        int s0 = int(uSeamShifts.x), s1 = int(uSeamShifts.y);
+        int s2 = int(uSeamShifts.z), s3 = int(uSeamShifts.w);
+        int lo = min(min(s0, s1), min(s2, s3));
+        int hi = max(max(s0, s1), max(s2, s3));
+        int max_seam = hi - lo;
+        if (max_seam > 0 && xpos > 0 && xpos < 255)
+        {
+            ivec4 col_l, col_r;
+            int mask_l, mask_r, prio_l, prio_r, shift_l, shift_r;
+            int dl = 0, dr = 0;
+            for (int d = 1; d <= max_seam; d++)
+            {
+                if (SeamTopBgAt(fTexcoord.x - float(d), bgcoord.y, line, winsel,
+                                col_l, mask_l, prio_l, shift_l))
+                {
+                    dl = d;
+                    break;
+                }
+            }
+            for (int d = 1; d <= max_seam; d++)
+            {
+                if (SeamTopBgAt(fTexcoord.x + float(d), bgcoord.y, line, winsel,
+                                col_r, mask_r, prio_r, shift_r))
+                {
+                    dr = d;
+                    break;
+                }
+            }
+            if (dl > 0 && dr > 0)
+            {
+                int run_w = dl + dr - 1;
+                int gap = shift_r - shift_l;
+                if (gap > 0 && run_w <= gap)
+                {
+                    bool solid = true;
+                    for (int gx = -max_seam; gx <= max_seam; gx++)
+                    {
+                        float ux = fTexcoord.x + float(gx);
+                        if (ux >= 0.0 && ux < 256.0 &&
+                            !SeamUnshiftedCovered(ux, bgcoord.y, line, winsel))
+                        {
+                            solid = false;
+                            break;
+                        }
+                    }
+                    if (solid)
+                    {
+                        if (prio_l >= prio_r)
+                        {
+                            col1 = col_l;
+                            mask1 = mask_l;
+                        }
+                        else
+                        {
+                            col1 = col_r;
+                            mask1 = mask_r;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    int effect = 0;)");
+}
+
+inline bool Patch(std::string& source) {
+    std::string patched = source;
+    bool known = true;
+    if (source.find("vec4 CompositeLayers()") != std::string::npos) {
+        known = PatchCompositor(patched);
+    }
+    if (known) {
+        source = std::move(patched);
+    }
+    return known;
+}
+
+} // namespace FrameCores::NdsGlSeam

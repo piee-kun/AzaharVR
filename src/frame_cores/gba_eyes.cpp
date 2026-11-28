@@ -103,11 +103,16 @@ struct EyeRenderer {
     bool ends = false;    ///< the layers end in it, as in the game's own picture
     bool at_left = false; ///< where; else at the right
 
+    Backgrounds drawn_before{}; ///< the line's backgrounds as Draw saw them, for Finish
+    int32_t max_seam = 0;       ///< widest interior gap two shifted layers can open
+
     /// `depth`: between the eyes.
     void SetShifts(const std::array<int32_t, kPriorities>& depth) {
         for (std::size_t i = 0; i < shifts.size(); ++i) {
             shifts[i] = Common::LayerDepth::EyeShift(depth[i], eye);
         }
+        const auto [lo, hi] = std::minmax_element(shifts.begin(), shifts.end());
+        max_seam = *hi - *lo;
         ends = Common::LayerDepth::EdgeColumns(depth[kFarthest]) != 0;
         at_left = eye == Eye::Right;
     }
@@ -133,11 +138,82 @@ struct EyeRenderer {
             bg.offsetX = shifts[bg.priority];
         }
         own.objOffsetX = static_cast<int16_t>(shifts[kObjPriority]);
-        const Backgrounds before = std::to_array(own.bg);
-        key_priority = BackmostPriority(before);
+        drawn_before = std::to_array(own.bg);
+        key_priority = BackmostPriority(drawn_before);
         SoftwareLine()(&own.d, y);
         Key(y, 0, static_cast<int32_t>(kWidth));
-        EndLayers(game, before, y);
+    }
+
+    /// After the game's own line has run: seal interior parallax-opened gaps where no layer wrote,
+    /// then clip each layer at the picture's edge.
+    void Finish(const GBAVideoSoftwareRenderer& game, int y) {
+        SealSeams(game, y);
+        EndLayers(game, drawn_before, y);
+    }
+
+    /// Shifting adjacent backgrounds apart can expose narrow unwritten strips (the backdrop, often
+    /// black) where the unshifted picture had no interior backdrop at all. Fill those gaps from
+    /// the farther neighbour so foreground tiles do not tear black lines into tiled maps.
+    void SealSeams(const GBAVideoSoftwareRenderer& game, int y) {
+        if (max_seam <= 0 || (own.dispcnt & 7u) != 0 ||
+            GBARegisterDISPCNTIsForcedBlank(own.dispcnt)) {
+            return;
+        }
+        const auto width = static_cast<int32_t>(kWidth);
+        int32_t first_written = 0;
+        while (first_written < width && (game.row[first_written] & FLAG_UNWRITTEN) == FLAG_UNWRITTEN) {
+            ++first_written;
+        }
+        int32_t last_written = width - 1;
+        while (last_written > first_written &&
+               (game.row[last_written] & FLAG_UNWRITTEN) == FLAG_UNWRITTEN) {
+            --last_written;
+        }
+        if (first_written >= last_written) {
+            return;
+        }
+        for (int32_t gx = first_written + 1; gx < last_written; ++gx) {
+            if ((game.row[gx] & FLAG_UNWRITTEN) == FLAG_UNWRITTEN) {
+                return; // the unshifted line genuinely shows the backdrop inside its picture
+            }
+        }
+        uint32_t* const line = pixels.data() + static_cast<std::size_t>(y) * kWidth;
+        uint8_t* const keys = keyed.data() + static_cast<std::size_t>(y) * kWidth;
+        const auto pixel_shift = [this](uint32_t v) -> int32_t {
+            if ((v & FLAG_IS_BACKGROUND) != 0) {
+                return shifts[(v & FLAG_PRIORITY) >> OFFSET_PRIORITY];
+            }
+            return shifts[kObjPriority];
+        };
+        const auto depth_rank = [](uint32_t v) -> int32_t {
+            const int32_t prio = static_cast<int32_t>((v & FLAG_PRIORITY) >> OFFSET_PRIORITY);
+            return prio * 2 + ((v & FLAG_IS_BACKGROUND) != 0 ? 1 : 0);
+        };
+        for (int32_t x = 1; x < width - 1;) {
+            if ((own.row[x] & FLAG_UNWRITTEN) != FLAG_UNWRITTEN) {
+                ++x;
+                continue;
+            }
+            const int32_t run_l = x;
+            while (x < width && (own.row[x] & FLAG_UNWRITTEN) == FLAG_UNWRITTEN) {
+                ++x;
+            }
+            const int32_t run_r = x;
+            if (run_r >= width) {
+                continue;
+            }
+            const uint32_t left_v = own.row[run_l - 1];
+            const uint32_t right_v = own.row[run_r];
+            const int32_t gap = pixel_shift(right_v) - pixel_shift(left_v);
+            if (gap <= 0 || run_r - run_l > gap) {
+                continue;
+            }
+            const int32_t src = depth_rank(left_v) >= depth_rank(right_v) ? run_l - 1 : run_r;
+            for (int32_t fx = run_l; fx < run_r; ++fx) {
+                line[fx] = line[src];
+                keys[fx] = keys[src];
+            }
+        }
     }
 
     /// AzaharVR passthrough: the priority of the line's farthest backgrounds, when backgrounds at a
@@ -298,6 +374,9 @@ struct GbaEyes::Impl {
         }
         SoftwareLine()(&game.d, y);
         if (draw) {
+            for (EyeRenderer& eye : eyes) {
+                eye.Finish(game, y);
+            }
             std::copy_n(game.outputBuffer +
                             static_cast<std::ptrdiff_t>(y) * game.outputBufferStride,
                         kWidth, game_pixels.begin() + static_cast<std::ptrdiff_t>(line * kWidth));
