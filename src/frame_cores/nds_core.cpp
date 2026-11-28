@@ -834,6 +834,8 @@ void NdsCore::RunFrame(FrameOutput& out) {
         } else if (impl->stereo && impl->stereo->Picture(NdsDepth::Eye::Right, screen)) {
             left.pixels = impl->stereo->Picture(NdsDepth::Eye::Left, screen);
             right.pixels = impl->stereo->Picture(NdsDepth::Eye::Right, screen);
+            // AzaharVR passthrough: See-Through Sky, the Primary Screen's
+            left.keyed = right.keyed = screen == 0 && impl->stereo->Keyed();
             farthest = impl->stereo->Shift(screen);
         }
         shift = NdsDepth::EdgeShift(farthest);
