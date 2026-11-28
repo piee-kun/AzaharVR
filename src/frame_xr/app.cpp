@@ -2112,6 +2112,19 @@ void Runtime::FrameLoop() {
         ei.displayTime = fs.predictedDisplayTime;
         ei.environmentBlendMode = passthrough ? XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND
                                               : XR_ENVIRONMENT_BLEND_MODE_OPAQUE; // AzaharFrame vrqol
+        // AzaharVR passthrough fix: what the room gets, once per change (owner's black-screen report).
+        if (fs.shouldRender) {
+            static int logged_pt = -1;
+            const int pt = (passthrough ? 1 : 0) + (models_layer ? 2 : 0);
+            if (pt != logged_pt) {
+                logged_pt = pt;
+                LOG_INFO(Frontend, "xr: background: {}, blend mode {}, projection layer: {}",
+                         Settings::values.vr_background.GetValue() == 1 ? "Passthrough" : "Black",
+                         passthrough ? "alpha_blend" : "opaque",
+                         models_layer ? "the models/screens layer"
+                         : passthrough ? "the transparent square" : "none");
+            }
+        }
         ei.layerCount = static_cast<uint32_t>(layer_ptrs.size());
         ei.layers = layer_ptrs.empty() ? nullptr : layer_ptrs.data();
         phases.layers_ms = Ms(Clock::now() - mark);

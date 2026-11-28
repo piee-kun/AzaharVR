@@ -50,12 +50,21 @@ constexpr XrTime kHintNs = 3'000'000'000;
 // kBadgeRedrawNs (each change uploads the whole atlas).
 constexpr int kBadgePxW = 512;
 constexpr int kBadgePxH = 64;
-constexpr int kBadgeY = static_cast<int>(kToastHeight) * kAtlasRows;
+// AzaharVR passthrough fix: the transparent square is the atlas's first 16 rows, at (0, 0), and
+// everything else sits below it (kRowsTop). With the square at the bottom (an offset sub-image),
+// SteamOS 0.5.11's SteamVR showed black for "Background: Passthrough"; Moonlight XR, whose square
+// is a whole image at (0, 0), still shows the room.
+constexpr int kRowsTop = 16; // = kPassthroughSize
+constexpr int RowY(int row) {
+    return kRowsTop + row * static_cast<int>(kToastHeight);
+}
+constexpr int kBadgeY = RowY(kAtlasRows);
 constexpr int kBadgeBands = (Vis::Badge::kLevels + 1) / 2;
 constexpr XrTime kBadgeRedrawNs = 250'000'000;
 // The atlas holds the toasts and, below them, a 16x16 transparent square: the passthrough layer's
 // image (SteamVR allows 16 swapchains in a session, so they share one).
 constexpr uint32_t kPassthroughSize = 16;
+static_assert(kRowsTop == static_cast<int>(kPassthroughSize));
 // AzaharFrame flash: Motion Clarity's backing, a swapchain of its own: 16x16 opaque black.
 constexpr uint32_t kBackingSize = 16;
 constexpr uint32_t kAtlasHeight =
@@ -133,7 +142,7 @@ ToastFit::Box DrawRow(frame_xr::ui::Canvas& canvas, int row, const std::string& 
             }
             return w;
         });
-    const int top_px = row * static_cast<int>(kToastHeight);
+    const int top_px = RowY(row);
     std::fill(canvas.px.begin() + top_px * canvas.w,
               canvas.px.begin() + (top_px + static_cast<int>(kToastHeight)) * canvas.w, 0u);
     const float top = static_cast<float>(top_px);
@@ -212,7 +221,7 @@ void DrawHintLine(frame_xr::ui::Canvas& canvas, float baseline, const std::strin
 // The hint chip: up to two lines ('\n'), small, in a box like the toasts.
 void DrawHintRow(frame_xr::ui::Canvas& canvas, const std::string& text) {
     namespace ui = frame_xr::ui;
-    const int top_px = kHintRow * static_cast<int>(kToastHeight);
+    const int top_px = RowY(kHintRow);
     std::fill(canvas.px.begin() + top_px * canvas.w,
               canvas.px.begin() + (top_px + static_cast<int>(kToastHeight)) * canvas.w, 0u);
     const float top = static_cast<float>(top_px);
@@ -240,7 +249,7 @@ void DrawLabels(frame_xr::ui::Canvas& atlas) {
     for (int level = 1; level <= Vis::kLabelLevels; level++) {
         const float a = static_cast<float>(level) / Vis::kLabelLevels;
         const int x0 = ((level - 1) % 2) * 512;
-        const int y0 = (kLabelRow + (level - 1) / 2) * static_cast<int>(kToastHeight);
+        const int y0 = RowY(kLabelRow + (level - 1) / 2);
         for (int y = 0; y < static_cast<int>(kToastHeight); y++) {
             for (int x = 0; x < static_cast<int>(kLabelPx); x++) {
                 const uint32_t p = one.px[static_cast<std::size_t>(y * one.w + x)];
@@ -421,7 +430,7 @@ bool Hud::PassthroughLayer(const ViewPose& pose, XrSpace space,
         views[eye].pose = pose.eye[eye];
         views[eye].fov = pose.fov[eye];
         views[eye].subImage.swapchain = toast_chain.Handle();
-        views[eye].subImage.imageRect = {{0, static_cast<int32_t>(kAtlasHeight - kPassthroughSize)},
+        views[eye].subImage.imageRect = {{0, 0}, // AzaharVR passthrough fix: at the origin
                                          {static_cast<int32_t>(kPassthroughSize),
                                           static_cast<int32_t>(kPassthroughSize)}};
         views[eye].subImage.imageArrayIndex = 0;
@@ -543,7 +552,7 @@ bool Hud::HintQuad(XrTime time, Quad& quad, const ViewPose& head,
         return false;
     }
     quad.swapchain = toast_chain.Handle();
-    quad.image_rect = {{0, static_cast<int32_t>(kHintRow * static_cast<int>(kToastHeight))},
+    quad.image_rect = {{0, static_cast<int32_t>(RowY(kHintRow))},
                        {static_cast<int32_t>(kHintWidth), static_cast<int32_t>(kToastHeight)}};
     quad.pose = hint_pose;
     quad.size = {hint_width, hint_width * kToastHeight / kHintWidth};
@@ -608,7 +617,7 @@ bool Hud::LabelQuad(const ViewPose& head, bool top_ok, const XrPosef& top_pose,
     quad.swapchain = toast_chain.Handle();
     quad.image_rect = {
         {((level - 1) % 2) * 512,
-         static_cast<int32_t>((kLabelRow + (level - 1) / 2) * static_cast<int>(kToastHeight))},
+         static_cast<int32_t>(RowY(kLabelRow + (level - 1) / 2))},
         {static_cast<int32_t>(kLabelPx), static_cast<int32_t>(kToastHeight)}};
     quad.pose.orientation = {label.orientation.x, label.orientation.y, label.orientation.z,
                              label.orientation.w};
@@ -879,7 +888,7 @@ bool Hud::ToastQuad(const ViewPose& head, XrTime time, Quad& quad, const BadgeAn
                                   ? row_boxes[static_cast<std::size_t>(row)]
                                   : ToastFit::Box{};
     quad.swapchain = toast_chain.Handle();
-    quad.image_rect = {{0, static_cast<int32_t>(row * static_cast<int>(kToastHeight))},
+    quad.image_rect = {{0, static_cast<int32_t>(RowY(row))},
                        {static_cast<int32_t>(box.box_px), static_cast<int32_t>(kToastHeight)}};
     quad.pose = shown_pose;
     quad.size = {box.width_m, box.height_m};
