@@ -77,12 +77,19 @@ inline AltEyePictures AltCutEyes(const AltScreenImage& left, const AltScreenImag
         if (image.stride_pixels == 0) {
             image.stride_pixels = image.width;
         }
-        if (!Common::LayerDepth::CutsRightEdge(right_eye, layer_shift)) {
+        uint32_t left_trim = 0;
+        if (layer_shift > 0.0f) {
+            // Symmetric crop (Crop mode): trim equally from both sides so both eyes stay centered.
+            left_trim = columns / 2;
+        } else if (!Common::LayerDepth::CutsRightEdge(right_eye, layer_shift)) {
+            left_trim = columns;
+        }
+        if (left_trim > 0) {
             if (image.image != 0) {
-                image.x += columns;
+                image.x += left_trim;
             }
             if (image.pixels) {
-                image.pixels += columns;
+                image.pixels += left_trim;
             }
         }
         image.width -= columns;

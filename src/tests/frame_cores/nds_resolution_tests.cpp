@@ -577,7 +577,7 @@ TEST_CASE("DS resolution: melonDS's shaders are those the eyes' edges are put in
         int edges; ///< mentions of uEdge
     };
     const Pair pair =
-        GENERATE(Pair{k2DCompositorVS, k2DCompositorFS, 4}, Pair{k3DClearVS, k3DClearFS, 4},
+        GENERATE(Pair{k2DCompositorVS, k2DCompositorFS, 9}, Pair{k3DClearVS, k3DClearFS, 4},
                  Pair{k3DClearBitmapVS, k3DClearBitmapFS, 4});
     const auto mentions = [](const std::string& text) {
         int count = 0;

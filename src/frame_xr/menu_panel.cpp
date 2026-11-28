@@ -485,6 +485,8 @@ MenuSetting SettingOf(Id id) {
         return MenuSetting::Ds3dDepth;
     case Id::InvertDepth:
         return MenuSetting::InvertDepth;
+    case Id::DepthEdges:
+        return MenuSetting::DepthEdges;
     case Id::DepthOn:
         return MenuSetting::DepthOn;
     case Id::DepthFollows:
@@ -1616,6 +1618,7 @@ void MenuPanel::BuildModel(const Host& host) {
         m.layer_depth = static_cast<int>(own.layer_depth.GetValue());
         m.ds_3d_depth = static_cast<int>(own.ds_3d_depth.GetValue());
         m.invert_depth = own.invert_depth.GetValue();
+        m.depth_edges = static_cast<int>(own.depth_edges.GetValue());
         m.depth_on = static_cast<int>(own.depth_on.GetValue());
         m.depth_by_slot = own.depth_by_slot.GetValue();
         const DsHeld held = GetDsHeld();
@@ -2428,6 +2431,12 @@ void MenuPanel::SetSetting(Id id, int value, Host& host) {
         r.value = value != 0 ? 1 : 0;
         Apply(Settings::Graphics(Common::AltCore::GroupOf(GetCoreCapabilities().kind)).invert_depth, r.value != 0, per_game);
         r.setting = MenuSetting::InvertDepth;
+        break;
+    case Id::DepthEdges:
+        r.value = std::clamp(value, 0, 3);
+        Apply(Settings::Graphics(Common::AltCore::GroupOf(GetCoreCapabilities().kind)).depth_edges,
+              static_cast<u32>(r.value), per_game);
+        r.setting = MenuSetting::DepthEdges;
         break;
     case Id::DepthOn:
         r.value = std::clamp(value, 0, 2);
@@ -3324,6 +3333,7 @@ void MenuPanel::Click(Target t, Host& host) {
     case Id::MapRefresh:
     case Id::DepthOn:
     case Id::DepthFollows:
+    case Id::DepthEdges:
         if (t.index >= 0) {
             // AzaharFrame kiuweap2: Aiming turned on in Kid Icarus: "Angel's Aim Is On", once
             // (a plain new key remembers it).

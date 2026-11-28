@@ -127,6 +127,23 @@ struct AltEyeSize {
     constexpr bool operator==(const AltEyeSize&) const = default;
 };
 
+/// The XR swapchain size of a Primary Screen that may carry an overlay (e.g. PokeDaisy's 360x240
+/// HUD over GBA's 240x160). Takes the larger of the primary picture at `primary_scale` and the
+/// overlay at `overlay_scale`, capped to kAltMaxWidth x kAltMaxHeight. For GBA + PokeDaisy at
+/// even scales (2x, 4x, 6x, 8x), overlay * scale is an exact multiple of both primary and overlay.
+constexpr AltEyeSize AltOverlayExtent(u32 primary_w, u32 primary_h, u32 primary_scale,
+                                      u32 overlay_w, u32 overlay_h, u32 overlay_scale) {
+    const u32 pw = primary_w * std::max(primary_scale, 1u);
+    const u32 ph = primary_h * std::max(primary_scale, 1u);
+    if (overlay_w == 0 || overlay_h == 0) {
+        return {pw, ph};
+    }
+    const u32 ow = overlay_w * std::max(overlay_scale, 1u);
+    const u32 oh = overlay_h * std::max(overlay_scale, 1u);
+    return {std::min(std::max(pw, ow), kAltMaxWidth),
+            std::min(std::max(ph, oh), kAltMaxHeight)};
+}
+
 /// The XR swapchains of the Primary Screen's eyes, left then right, for one eye's `size`. Mono: the
 /// right one is never shown (`unused`). Packed: both eyes are in the left one, as the 3DS's.
 constexpr std::array<AltEyeSize, 2> AltEyeSwapchains(AltEyeSize size, AltEyeSize unused,

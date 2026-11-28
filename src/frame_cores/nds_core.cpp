@@ -266,9 +266,11 @@ struct NdsCore::Impl {
             return {};
         }
         const bool inverted = Common::LayerDepth::Get().inverted.load(std::memory_order_relaxed);
+        const Common::LayerDepth::EdgeMode edge_mode =
+            Common::LayerDepth::Get().edge_mode.load(std::memory_order_relaxed);
         return NdsDepth::MakeDepth(opts.layer_depth, max_layer_shift, inverted, depth_convergence,
                                    NdsDepth::MakeScreens(ScreensOn(), depth_on_secondary),
-                                   opts.ds_3d_depth);
+                                   opts.ds_3d_depth, edge_mode);
     }
 
     /// Between frames.
@@ -844,7 +846,7 @@ void NdsCore::RunFrame(FrameOutput& out) {
             left.keyed = right.keyed = screen == 0 && impl->stereo->Keyed();
             farthest = impl->stereo->Shift(screen);
         }
-        shift = NdsDepth::EdgeShift(farthest);
+        shift = NdsDepth::EdgeShift(farthest, depth.edge_mode);
     };
     eyes_pictures(0, out.primary, out.primary_left, out.primary_right, out.layer_shift);
     eyes_pictures(1, out.secondary, out.secondary_left, out.secondary_right, out.secondary_shift);

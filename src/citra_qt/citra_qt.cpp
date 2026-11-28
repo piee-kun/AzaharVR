@@ -3956,6 +3956,8 @@ bool GMainWindow::BootAltGame(const QString& filename) {
     options.depth_by_slot = Settings::RunningGraphics().depth_by_slot.GetValue();
     options.ds_3d_depth = Settings::RunningGraphics().ds_3d_depth.GetValue();
     Common::LayerDepth::Get().inverted = Settings::RunningGraphics().invert_depth.GetValue();
+    Common::LayerDepth::Get().edge_mode = static_cast<Common::LayerDepth::EdgeMode>(
+        Settings::RunningGraphics().depth_edges.GetValue());
     if (!AltWindowOpen(info) ||
         !alt_core_host->Boot(path, data_dir, /*headless_for_test=*/false, options)) {
         LOG_CRITICAL(Frontend, "Failed to load application!");
@@ -4088,6 +4090,8 @@ void GMainWindow::ApplyAltSettings() {
     alt_core_host->SetDriverOption(Option::MapRefresh, v.gba_map_refresh.GetValue());
     if (caps.layer_depth) {
         Common::LayerDepth::Get().inverted = Settings::RunningGraphics().invert_depth.GetValue();
+    Common::LayerDepth::Get().edge_mode = static_cast<Common::LayerDepth::EdgeMode>(
+        Settings::RunningGraphics().depth_edges.GetValue());
         alt_core_host->SetDepthOn(Settings::RunningGraphics().depth_on.GetValue(),
                                   Settings::RunningGraphics().depth_by_slot.GetValue());
         alt_core_host->SetDs3dDepth(Settings::RunningGraphics().ds_3d_depth.GetValue());
@@ -6703,6 +6707,9 @@ void GMainWindow::FrameMenuRequest(const FrameXr::MenuRequest& r) {
         break;
     case S::InvertDepth:
         set(Settings::RunningGraphics().invert_depth, r.value != 0);
+        break;
+    case S::DepthEdges:
+        set(Settings::RunningGraphics().depth_edges, std::min<u32>(u, 3u));
         break;
     case S::DepthOn:
         set(Settings::RunningGraphics().depth_on, std::min<u32>(u, 2));

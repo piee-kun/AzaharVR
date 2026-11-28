@@ -56,6 +56,14 @@ constexpr int32_t EyeShift(int32_t shift, Eye eye) {
     return eye == Eye::Right ? right : right - shift;
 }
 
+/// How the uncovered outer edge strip of each eye is handled when Layer Depth shifts layers apart.
+enum class EdgeMode : uint32_t {
+    Stretch = 0,  ///< default: clamp/stretch each layer's outermost valid pixel into the edge
+    Crop = 1,     ///< trim the uncovered outer strip off both eyes into a clean 3D window
+    Overscan = 2, ///< leave off-screen tilemap pixels visible instead of blanking them
+    Black = 3,    ///< blank uncovered edge pixels to solid black
+};
+
 /// The right eye's left edge, where a layer moved to the right leaves room. False: nothing is there
 /// (kBeyond): every layer ends where it ends in the left eye's picture, which stays whole. The edge
 /// the eyes see is the layer's own, at its depth, and a HUD on the screen is whole in both. True:
@@ -66,15 +74,28 @@ constexpr bool kCutsEdge = false;
 /// What a picture shows where there is no layer left.
 constexpr uint32_t kBeyond = 0xFF000000u;
 
-/// The columns a layer moved this far leaves at the picture's left edge.
-constexpr int32_t EdgeColumns(int32_t shift) {
-    return kCutsEdge ? 0 : std::max(shift, 0);
+/// The columns a layer moved this far leaves at the picture's edge (only in Black and Stretch
+/// modes, where layers end or clamp inside the picture).
+constexpr int32_t EdgeColumns(int32_t shift, EdgeMode mode = EdgeMode::Black) {
+    if (kCutsEdge || mode == EdgeMode::Crop || mode == EdgeMode::Overscan) {
+        return 0;
+    }
+    return std::max(shift, 0);
 }
 
 /// FrameOutput::layer_shift of a picture whose farthest layer is moved this far.
-constexpr float EdgeShift(int32_t farthest, uint32_t width_px) {
-    return kCutsEdge || farthest < 0 ? static_cast<float>(farthest) / static_cast<float>(width_px)
-                                     : 0.0f;
+/// Positive values (Crop mode) use an even symmetric trim (`2 * EyeShift(farthest, Right)`) so
+/// both eyes lose the exact same width from left and right at any scale factor with zero offset.
+constexpr float EdgeShift(int32_t farthest, uint32_t width_px, EdgeMode mode = EdgeMode::Black) {
+    if (farthest < 0) {
+        return static_cast<float>(farthest) / static_cast<float>(width_px);
+    }
+    if (farthest > 0 && (kCutsEdge || mode == EdgeMode::Crop)) {
+        const int32_t trim =
+            kCutsEdge ? farthest : 2 * EyeShift(farthest, Eye::Right);
+        return static_cast<float>(trim) / static_cast<float>(width_px);
+    }
+    return 0.0f;
 }
 
 /// How much of each eye's picture is left out. A layer the right eye has moved brings what is
@@ -119,6 +140,9 @@ struct Shared {
     /// XR thread: the bottom screen is in the main slot (Swap Screens). The cores read it every
     /// frame.
     std::atomic<bool> swapped{false};
+    /// The frontend: Depth Edges (0 Stretch, 1 Crop, 2 Overscan, 3 Black). Default Black in
+    /// standalone core tests; frontend syncs Settings::RunningGraphics().depth_edges (default 0).
+    std::atomic<EdgeMode> edge_mode{EdgeMode::Black};
 };
 
 inline Shared& Get() {

@@ -101,6 +101,7 @@ struct EyeRenderer {
     std::array<int32_t, kPriorities> shifts{};
     bool ends = false;    ///< the layers end in it, as in the game's own picture
     bool at_left = false; ///< where; else at the right
+    Common::LayerDepth::EdgeMode edge_mode = Common::LayerDepth::EdgeMode::Black;
 
     Backgrounds drawn_before{}; ///< the line's backgrounds as Draw saw them, for Finish
     std::array<GBAVideoRendererSprite, 128> drawn_sprites{};
@@ -108,13 +109,15 @@ struct EyeRenderer {
     int32_t max_seam = 0;       ///< widest interior gap two shifted layers can open
 
     /// `depth`: between the eyes.
-    void SetShifts(const std::array<int32_t, kPriorities>& depth) {
+    void SetShifts(const std::array<int32_t, kPriorities>& depth,
+                   Common::LayerDepth::EdgeMode mode) {
+        edge_mode = mode;
         for (std::size_t i = 0; i < shifts.size(); ++i) {
             shifts[i] = Common::LayerDepth::EyeShift(depth[i], eye);
         }
         const auto [lo, hi] = std::minmax_element(shifts.begin(), shifts.end());
         max_seam = *hi - *lo;
-        ends = Common::LayerDepth::EdgeColumns(depth[kFarthest]) != 0;
+        ends = Common::LayerDepth::EdgeColumns(depth[kFarthest], mode) != 0;
         at_left = eye == Eye::Right;
     }
 
@@ -301,6 +304,10 @@ struct EyeRenderer {
         }
         const Edges edges = LineEdges(before, y);
         const int32_t limit = std::max(edges.backdrop, edges.max_sprite);
+        // Collect edge intervals; Stretch processes innermost -> outermost so each priority clamps
+        // cleanly to its own boundary pixel.
+        std::array<std::pair<int32_t, int32_t>, 8> spans{};
+        std::size_t span_count = 0;
         for (int32_t column = 0; column < limit;) {
             int32_t end = limit;
             for (const int32_t edge :
@@ -311,8 +318,19 @@ struct EyeRenderer {
                     end = std::min(end, edge);
                 }
             }
-            DrawWithin(game, before, edges, y, column, end);
+            spans[span_count++] = {column, end};
             column = end;
+        }
+        if (edge_mode == Common::LayerDepth::EdgeMode::Stretch) {
+            for (std::size_t i = span_count; i > 0; --i) {
+                const auto [column, end] = spans[i - 1];
+                DrawWithin(game, before, edges, y, column, end);
+            }
+        } else {
+            for (std::size_t i = 0; i < span_count; ++i) {
+                const auto [column, end] = spans[i];
+                DrawWithin(game, before, edges, y, column, end);
+            }
         }
     }
 
@@ -349,14 +367,22 @@ struct EyeRenderer {
         own.scanlineDirty[y >> 5] |= 1u << (y & 31);
         SoftwareLine()(&own.d, y);
         uint32_t* const line = pixels.data() + static_cast<std::size_t>(y) * kWidth;
+        uint8_t* const keys = keyed.data() + static_cast<std::size_t>(y) * kWidth;
         const auto width = static_cast<int32_t>(kWidth);
         const int32_t from = at_left ? column : width - end;
         const int32_t to = at_left ? end : width - column;
+        const bool stretch = edge_mode == Common::LayerDepth::EdgeMode::Stretch;
+        const int32_t clamp_x = std::clamp(at_left ? to : from - 1, 0, width - 1);
+        Key(y, from, to); // AzaharVR passthrough: nothing beyond is keyed too
         for (int32_t x = from; x < to; ++x) {
             const bool beyond = no_backdrop && (own.row[x] & FLAG_UNWRITTEN) == FLAG_UNWRITTEN;
-            line[x] = beyond ? Common::LayerDepth::kBeyond : within[x];
+            if (beyond && stretch) {
+                line[x] = line[clamp_x];
+                keys[x] = keys[clamp_x];
+            } else {
+                line[x] = beyond ? Common::LayerDepth::kBeyond : within[x];
+            }
         }
-        Key(y, from, to); // AzaharVR passthrough: nothing beyond is keyed too
     }
 };
 
@@ -376,6 +402,7 @@ struct GbaEyes::Impl {
     std::array<uint32_t, kWidth * kHeight> game_pixels{}; ///< XBGR8888
     std::bitset<kHeight> redraw; ///< lines the eyes have not, or not with these shifts
     std::array<int32_t, kPriorities> shifts{}; ///< between the eyes
+    Common::LayerDepth::EdgeMode edge_mode = Common::LayerDepth::EdgeMode::Black;
     std::array<EyeRenderer, 2> eyes{EyeRenderer{Eye::Left}, EyeRenderer{Eye::Right}};
     uint32_t depth = 0;
     float max_shift = Common::LayerDepth::kNoLimit;
@@ -423,15 +450,18 @@ struct GbaEyes::Impl {
 
     void UpdateShifts() {
         const bool inverted = Common::LayerDepth::Get().inverted.load(std::memory_order_relaxed);
+        const Common::LayerDepth::EdgeMode now_mode =
+            Common::LayerDepth::Get().edge_mode.load(std::memory_order_relaxed);
         std::array<int32_t, kPriorities> now;
         for (uint32_t i = 0; i < kPriorities; ++i) {
             now[i] = Common::LayerDepth::Directed(
                 Common::LayerDepth::LayerShift(depth, i, kFarthest, kWidth, max_shift), inverted);
         }
-        if (now != shifts) {
+        if (now != shifts || now_mode != edge_mode) {
             shifts = now;
+            edge_mode = now_mode;
             for (EyeRenderer& eye : eyes) {
-                eye.SetShifts(now);
+                eye.SetShifts(now, now_mode);
             }
             redraw.set();
         }
@@ -554,7 +584,9 @@ DriverPicture GbaEyes::GamePicture() const {
 }
 
 float GbaEyes::EdgeShift() const {
-    return impl->on ? Common::LayerDepth::EdgeShift(impl->shifts[kFarthest], kWidth) : 0.0f;
+    return impl->on
+               ? Common::LayerDepth::EdgeShift(impl->shifts[kFarthest], kWidth, impl->edge_mode)
+               : 0.0f;
 }
 
 } // namespace FrameCores

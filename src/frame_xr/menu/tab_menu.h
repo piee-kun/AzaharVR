@@ -402,6 +402,7 @@ enum class Id : int {
     LayerDepth,       ///< a slider, 0 to kMaxLevel (layer_depth)
     Ds3dDepth,        ///< DS games: a slider, 0 to 100 % (ds_3d_depth), shown while Layer Depth is on
     InvertDepth,      ///< a switch (invert_depth), shown while Layer Depth is on
+    DepthEdges,       ///< index: Stretch, Crop, Overscan, Black (depth_edges), while Layer Depth is on
     DepthOn,          ///< DS games: index: both screens, top, bottom (ds_depth_on), as that one
     DepthFollows,     ///< index: the DS's screens, the slots (ds_depth_by_slot), as that one
     /// AzaharVR: Position's Move Screens (PC schemes only): the menu goes, the grips grab the
@@ -695,6 +696,7 @@ struct MenuModel {
     int layer_depth = 0;          ///< 0..kMaxLevel
     int ds_3d_depth = 100;        ///< 0..100 % (DS 3D scenes)
     bool invert_depth = false;
+    int depth_edges = 0;          ///< 0 Stretch, 1 Crop, 2 Overscan, 3 Black
     int depth_on = 0;             ///< 0 both screens, 1 top (Primary), 2 bottom (Secondary)
     bool depth_by_slot = false;   ///< Depth Follows: Primary & Secondary
     bool ds_touch_enabled = true; ///< DS touch input switch

@@ -121,9 +121,13 @@ void EndAtEdge(std::string& source) {
 
 /// Where nothing is at the edge, for the next draw with the program.
 void SetEdge(GLuint program, const std::array<GLuint, 4>& edge,
-             const NdsDepth::LayerShifts& shifts) {
+             const NdsDepth::LayerShifts& shifts, bool stretch) {
     glUseProgram(program);
     glUniform4ui(glGetUniformLocation(program, "uEdge"), edge[0], edge[1], edge[2], edge[3]);
+    const GLint stretch_loc = glGetUniformLocation(program, "uEdgeStretch");
+    if (stretch_loc >= 0) {
+        glUniform1i(stretch_loc, stretch ? 1 : 0);
+    }
     const GLint seam_loc = glGetUniformLocation(program, "uSeamShifts");
     if (seam_loc >= 0) {
         glUniform4ui(seam_loc, static_cast<GLuint>(shifts[0]), static_cast<GLuint>(shifts[1]),
@@ -173,18 +177,20 @@ public:
 
     /// Between frames.
     void Set(bool draw_, NdsDepth::Eye eye, const NdsDepth::LayerShifts& depth,
-             u32 flat_captures_) {
+             Common::LayerDepth::EdgeMode edge_mode_, u32 flat_captures_) {
         draw = draw_;
         flat_captures = flat_captures_;
         const NdsDepth::LayerShifts shifts_ = NdsDepth::EyeLayers(depth, eye);
-        if (shifts != shifts_) {
+        if (shifts != shifts_ || edge_mode != edge_mode_) {
             shifts = shifts_;
-            const NdsDepth::LayerShifts ends = NdsDepth::EdgeLayers(depth, eye);
+            edge_mode = edge_mode_;
+            const NdsDepth::LayerShifts ends = NdsDepth::EdgeLayers(depth, eye, edge_mode);
             std::array<GLuint, 4> edge{};
             for (std::size_t i = 0; i < edge.size(); ++i) {
                 edge[i] = static_cast<GLuint>(ends[i]);
             }
-            SetEdge(this->*Open(CompositorTag{}), edge, shifts);
+            SetEdge(this->*Open(CompositorTag{}), edge, shifts,
+                    edge_mode == Common::LayerDepth::EdgeMode::Stretch);
             this->*Open(OamDirtyTag{}) = true;
         }
         // AzaharVR passthrough: See-Through Sky (nds_gl_edge.h NdsGlSky)
@@ -281,6 +287,7 @@ private:
 
     bool draw = false;
     NdsDepth::LayerShifts shifts{};
+    Common::LayerDepth::EdgeMode edge_mode = Common::LayerDepth::EdgeMode::Black;
     bool sky_key = false; ///< AzaharVR passthrough: the compositor's uSkyKey
     u32 flat_captures = 0;
 };
@@ -305,9 +312,10 @@ public:
         return *scene;
     }
 
-    void Set(int engine, bool draw, const NdsDepth::LayerShifts& depth, u32 flat_captures) {
+    void Set(int engine, bool draw, const NdsDepth::LayerShifts& depth,
+             Common::LayerDepth::EdgeMode edge_mode, u32 flat_captures) {
         static_cast<Eye2D&>(engine == 0 ? *Rend2D_A : *Rend2D_B)
-            .Set(draw, eye, depth, flat_captures);
+            .Set(draw, eye, depth, edge_mode, flat_captures);
     }
 
     GLuint Output() {
@@ -585,7 +593,8 @@ void StereoGl::StartScene() {
             const NdsDepth::SceneShift shift = eye_scene.Prepare(wanted, screen, first);
             first = &eye_scene;
             // Where the clear plane ends on the screen, in the scene, whose lines are scrolled
-            const bool ends = NdsDepth::EdgeLayers(wanted.layers, eye)[3] != 0;
+            const bool ends = wanted.edge_mode == Common::LayerDepth::EdgeMode::Black &&
+                              NdsDepth::EdgeLayers(wanted.layers, eye, wanted.edge_mode)[3] != 0;
             const int scroll = NdsDepth::ScrollOf(GPU.GPU3D.RenderXPos);
             const NdsDepth::SceneEnds at = eye_scene.Ends(scroll);
             const int moved = scroll + eye_scene.Offset();
@@ -636,7 +645,7 @@ void StereoGl::BeginFrame() {
         const InState state{eye};
         for (int engine = 0; engine < 2; ++engine) {
             Of(eye).renderer->Set(engine, draws[static_cast<std::size_t>(engine)], wanted.layers,
-                                  flat_captures);
+                                  wanted.edge_mode, flat_captures);
         }
     }
 }

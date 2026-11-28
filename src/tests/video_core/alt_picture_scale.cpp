@@ -120,6 +120,40 @@ TEST_CASE("Screen cover: display pixels across a screen", "[alt_core]") {
     CHECK(C::Get(VideoCore::XrScreen::Bottom) == 450.0f);
 }
 
+TEST_CASE("Overlay extent: PokeDaisy HUD scales with Internal Resolution", "[alt_core]") {
+    using Vulkan::AltEyeSize;
+    using Vulkan::AltOverlayExtent;
+    using Vulkan::AltTargetEven;
+
+    // Without an overlay, the Primary Screen keeps its own scaled extent.
+    CHECK(AltOverlayExtent(kGbaW, kGbaH, 4, 0, 0, 1) == AltEyeSize{960, 640});
+
+    // GBA (240x160) + PokeDaisy HUD (360x240): even scales fit BOTH pictures an exact number of
+    // times, matching the Secondary Screen's 240 * scale height (960px at 4x).
+    for (const u32 scale : {2u, 4u, 6u, 8u}) {
+        const AltEyeSize eye = AltOverlayExtent(kGbaW, kGbaH, scale, 360, 240, scale);
+        CHECK(eye == AltEyeSize{360 * scale, 240 * scale});
+        CHECK(AltTargetEven(kGbaW, kGbaH, eye.width, eye.height));
+        CHECK(AltTargetEven(360, 240, eye.width, eye.height));
+    }
+
+    // GBA with Layer Depth Crop (232x160 + 348x240) at 4x: still exact for both.
+    const AltEyeSize cropped = AltOverlayExtent(232, 160, 4, 348, 240, 4);
+    CHECK(cropped == AltEyeSize{1392, 960});
+    CHECK(AltTargetEven(232, 160, cropped.width, cropped.height));
+    CHECK(AltTargetEven(348, 240, cropped.width, cropped.height));
+
+    // Game Boy (160x144) + PokeDaisy HUD (266x240) at 4x: overlay fits 4x cleanly.
+    const AltEyeSize gb = AltOverlayExtent(kGbW, kGbH, 4, 266, 240, 4);
+    CHECK(gb == AltEyeSize{1064, 960});
+    CHECK(AltTargetEven(266, 240, gb.width, gb.height));
+    CHECK_FALSE(AltTargetEven(kGbW, kGbH, gb.width, gb.height));
+
+    // Never past the maximum swapchain limit.
+    const AltEyeSize capped = AltOverlayExtent(kGbaW, kGbaH, 8, 400, 240, 10);
+    CHECK(capped == AltEyeSize{Vulkan::kAltMaxWidth, Vulkan::kAltMaxHeight});
+}
+
 TEST_CASE("Picture filter: every filter but None, over a bigger picture", "[alt_core]") {
     using Settings::TextureFilter;
     for (const TextureFilter filter : {TextureFilter::Anime4K, TextureFilter::Bicubic,

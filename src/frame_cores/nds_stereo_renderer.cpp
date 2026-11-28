@@ -146,8 +146,9 @@ public:
         : melonDS::SoftRenderer2D(engine, parent_), parent{parent_} {}
 
     /// Of the eye's layers; zeros: none end.
-    void SetEnds(const NdsDepth::LayerShifts& ends) {
+    void SetEnds(const NdsDepth::LayerShifts& ends, Common::LayerDepth::EdgeMode mode) {
         shifts = ends;
+        edge_mode = mode;
         columns = NdsDepth::MakeEdgeColumns(ends);
     }
 
@@ -183,16 +184,36 @@ public:
             KeyLine(GPU2D, drawn, keys);
         }
         SealSeams(drawn, out, keys);
-        for (int x = columns.begin; x < columns.end; ++x) {
+        const bool stretch = edge_mode == Common::LayerDepth::EdgeMode::Stretch;
+        const auto handle_edge = [&](int x) {
             const u32 top = drawn[x];
             const u32 under = drawn[x + kWidth];
             if (IsBeyond(top, x)) {
-                out[x] = 0xFF000000;
-                if (keys) {
-                    keys[x] = 1; // AzaharVR passthrough: nothing there
+                if (stretch) {
+                    const int s = NdsDepth::PixelShift(top >> 24, GPU2D.BGCnt, shifts);
+                    const int src = std::clamp<int>(s >= 0 ? s : static_cast<int>(kWidth) + s - 1,
+                                                    0, static_cast<int>(kWidth) - 1);
+                    out[x] = out[src];
+                    if (keys) {
+                        keys[x] = keys[src];
+                    }
+                } else {
+                    out[x] = 0xFF000000;
+                    if (keys) {
+                        keys[x] = 1; // AzaharVR passthrough: nothing there
+                    }
                 }
-            } else if (IsBeyond(under, x)) {
+            } else if (!stretch && IsBeyond(under, x)) {
                 out[x] = (this->*Open(CompositeTag{}))(x, top, under & 0xFF000000);
+            }
+        };
+        if (stretch && columns.begin == 0) {
+            for (int x = columns.end - 1; x >= columns.begin; --x) {
+                handle_edge(x);
+            }
+        } else {
+            for (int x = columns.begin; x < columns.end; ++x) {
+                handle_edge(x);
             }
         }
     }
@@ -284,6 +305,7 @@ private:
     melonDS::SoftRenderer& parent;
     NdsDepth::LayerShifts shifts{};
     NdsDepth::LayerShifts eye_shifts{};
+    Common::LayerDepth::EdgeMode edge_mode = Common::LayerDepth::EdgeMode::Black;
     int max_seam = 0;
     NdsDepth::EdgeColumns columns{};
 };
@@ -303,11 +325,11 @@ public:
     }
 
     /// Of the depth.
-    void SetLayers(const NdsDepth::LayerShifts& depth) {
+    void SetLayers(const NdsDepth::LayerShifts& depth, Common::LayerDepth::EdgeMode edge_mode) {
         layers = NdsDepth::EyeLayers(depth, eye);
-        const NdsDepth::LayerShifts ends = NdsDepth::EdgeLayers(depth, eye);
-        static_cast<Eye2D&>(*Rend2D_A).SetEnds(ends);
-        static_cast<Eye2D&>(*Rend2D_B).SetEnds(ends);
+        const NdsDepth::LayerShifts ends = NdsDepth::EdgeLayers(depth, eye, edge_mode);
+        static_cast<Eye2D&>(*Rend2D_A).SetEnds(ends, edge_mode);
+        static_cast<Eye2D&>(*Rend2D_B).SetEnds(ends, edge_mode);
         static_cast<Eye2D&>(*Rend2D_A).SetShifts(layers);
         static_cast<Eye2D&>(*Rend2D_B).SetShifts(layers);
     }
@@ -538,7 +560,7 @@ void StereoSoft::BeginFrame() {
         if (!renderer) {
             renderer = std::make_unique<EyeRenderer>(GPU.NDS, eye);
         }
-        renderer->SetLayers(depth.layers);
+        renderer->SetLayers(depth.layers, depth.edge_mode);
     }
     watch.BeginFrame(GPU.ScreenSwap);
     a_on_top = watch.a_on_top;

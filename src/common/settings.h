@@ -1311,6 +1311,8 @@ struct Values {
                                                        "ds_texture_filter"};
     SwitchableSetting<u32, true> ds_layer_depth{0, 0, 6, "ds_layer_depth"};
     SwitchableSetting<bool> ds_invert_depth{false, "ds_invert_depth"};
+    // How Layer Depth handles uncovered outer screen edges: 0 Stretch, 1 Crop, 2 Overscan, 3 Black
+    SwitchableSetting<u32, true> ds_depth_edges{0, 0, 3, "ds_depth_edges"};
     // Which of the DS's screens Layer Depth is for: 0 both, 1 the top one, 2 the bottom one; with
     // ds_depth_by_slot 1 the one in the Primary slot, 2 the one in the Secondary slot
     SwitchableSetting<u32, true> ds_depth_on{0, 0, 2, "ds_depth_on"};
@@ -1323,6 +1325,7 @@ struct Values {
                                                         "gba_texture_filter"};
     SwitchableSetting<u32, true> layer_depth{0, 0, 6, "layer_depth"};
     SwitchableSetting<bool> invert_depth{false, "invert_depth"};
+    SwitchableSetting<u32, true> depth_edges{0, 0, 3, "depth_edges"};
     // Position: Screen Layout, Screen Gap, Hide Secondary Screen and Screen Curve (a global value
     // and a game's own), as vr_screen_layout, vr_screen_gap, vr_hide_bottom_screen and
     // vr_screen_curve are the 3DS's.
@@ -1337,6 +1340,7 @@ struct Values {
     // The 3DS has no Layer Depth: what Graphics(N3DS) gives for it, never read or saved.
     SwitchableSetting<u32, true> n3ds_layer_depth_unused{0, 0, 6, "n3ds_layer_depth_unused"};
     SwitchableSetting<bool> n3ds_invert_depth_unused{false, "n3ds_invert_depth_unused"};
+    SwitchableSetting<u32, true> n3ds_depth_edges_unused{0, 0, 3, "n3ds_depth_edges_unused"};
     // Depth On is the DS's alone: what Graphics gives for the others.
     SwitchableSetting<u32, true> depth_on_unused{0, 0, 2, "depth_on_unused"};
     SwitchableSetting<bool> depth_by_slot_unused{false, "depth_by_slot_unused"};
@@ -1354,6 +1358,7 @@ struct ConsoleGraphics {
     SwitchableSetting<TextureFilter>& texture_filter;
     SwitchableSetting<u32, true>& layer_depth;
     SwitchableSetting<bool>& invert_depth;
+    SwitchableSetting<u32, true>& depth_edges;
     SwitchableSetting<u32, true>& depth_on;
     SwitchableSetting<bool>& depth_by_slot;
     SwitchableSetting<u32, true>& ds_3d_depth;
@@ -1381,6 +1386,7 @@ void ForEachConsoleSetting(F&& f) {
     f(v.ds_texture_filter);
     f(v.ds_layer_depth);
     f(v.ds_invert_depth);
+    f(v.ds_depth_edges);
     f(v.ds_depth_on);
     f(v.ds_depth_by_slot);
     f(v.ds_3d_depth);
@@ -1388,6 +1394,7 @@ void ForEachConsoleSetting(F&& f) {
     f(v.gba_texture_filter);
     f(v.layer_depth);
     f(v.invert_depth);
+    f(v.depth_edges);
     f(v.ds_vr_screen_layout);
     f(v.ds_vr_screen_gap);
     f(v.ds_vr_hide_bottom_screen);

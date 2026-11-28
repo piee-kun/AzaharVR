@@ -188,6 +188,7 @@ void ShadowEye::Run(uint32_t keys) {
     }
     total_shift = TotalShift();
     background_shift = Common::LayerDepth::EyeShift(total_shift, eye);
+    edge_mode = Common::LayerDepth::Get().edge_mode.load(std::memory_order_relaxed);
     ShiftLayers();
     core->setKeys(core, keys);
     running = this;
@@ -214,7 +215,7 @@ DriverPicture ShadowEye::Picture() const {
 }
 
 float ShadowEye::EdgeShift() const {
-    return drawn ? Common::LayerDepth::EdgeShift(total_shift, width) : 0.0f;
+    return drawn ? Common::LayerDepth::EdgeShift(total_shift, width, edge_mode) : 0.0f;
 }
 
 int32_t ShadowEye::TotalShift() const {
@@ -282,7 +283,8 @@ void ShadowEye::DrawLine(GBVideoRenderer* renderer, int start, int end, int y) c
         }
     }
     const int columns =
-        Common::LayerDepth::EdgeColumns(total_shift) != 0 ? std::abs(background_shift) : 0;
+        Common::LayerDepth::EdgeColumns(total_shift, edge_mode) != 0 ? std::abs(background_shift)
+                                                                     : 0;
     const int from =
         background_shift >= 0 ? start : std::max(start, GB_VIDEO_HORIZONTAL_PIXELS - columns);
     const int to = background_shift >= 0 ? std::min(columns, end) : end;
@@ -300,10 +302,19 @@ void ShadowEye::DrawLine(GBVideoRenderer* renderer, int start, int end, int y) c
     const int window_x = window ? software.wx + software.currentWx - 7 : to;
     uint32_t* const line =
         software.outputBuffer + static_cast<std::ptrdiff_t>(software.outputBufferStride) * y;
+    const bool stretch = edge_mode == Common::LayerDepth::EdgeMode::Stretch;
+    const int clamp_x =
+        std::clamp(background_shift >= 0 ? to : from - 1, 0, GB_VIDEO_HORIZONTAL_PIXELS - 1);
     for (int x = from; x < std::min(window_x, to); ++x) {
         if ((software.row[x] & kPaletteMask) < kSpritePalettes) {
-            line[x] = Common::LayerDepth::kBeyond;
-            keyed[static_cast<std::size_t>(width) * y + x] = 1; // AzaharVR passthrough
+            if (stretch) {
+                line[x] = line[clamp_x];
+                keyed[static_cast<std::size_t>(width) * y + x] =
+                    keyed[static_cast<std::size_t>(width) * y + clamp_x];
+            } else {
+                line[x] = Common::LayerDepth::kBeyond;
+                keyed[static_cast<std::size_t>(width) * y + x] = 1; // AzaharVR passthrough
+            }
         }
     }
 }
