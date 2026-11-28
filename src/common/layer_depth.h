@@ -58,10 +58,10 @@ constexpr int32_t EyeShift(int32_t shift, Eye eye) {
 
 /// How the uncovered outer edge strip of each eye is handled when Layer Depth shifts layers apart.
 enum class EdgeMode : uint32_t {
-    Stretch = 0,  ///< default: clamp/stretch each layer's outermost valid pixel into the edge
+    Stretch = 0,  ///< clamp/stretch each layer's outermost valid pixel into the edge
     Crop = 1,     ///< trim the uncovered outer strip off both eyes into a clean 3D window
     Overscan = 2, ///< leave off-screen tilemap pixels visible instead of blanking them
-    Black = 3,    ///< blank uncovered edge pixels to solid black
+    Black = 3,    ///< default: blank uncovered edge pixels to solid black (as 1.4.1)
 };
 
 /// The right eye's left edge, where a layer moved to the right leaves room. False: nothing is there
@@ -141,7 +141,7 @@ struct Shared {
     /// frame.
     std::atomic<bool> swapped{false};
     /// The frontend: Depth Edges (0 Stretch, 1 Crop, 2 Overscan, 3 Black). Default Black in
-    /// standalone core tests; frontend syncs Settings::RunningGraphics().depth_edges (default 0).
+    /// standalone core tests; frontend syncs Settings::RunningGraphics().depth_edges (default 3, Black, as 1.4.1 had it).
     std::atomic<EdgeMode> edge_mode{EdgeMode::Black};
 };
 

@@ -852,13 +852,13 @@ TEST_CASE("Per-Game: the DS and GBA rows' values in two games' files", "[frame_x
     CHECK(FrameXr::PerGame::KeysOf(Id::LayerDepth) == std::vector<std::string>{"layer_depth"});
     CHECK(!v.invert_depth.GetDefault());
     CHECK(FrameXr::PerGame::KeysOf(Id::InvertDepth) == std::vector<std::string>{"invert_depth"});
-    CHECK(v.depth_edges.GetDefault() == 0u);
+    CHECK(v.depth_edges.GetDefault() == 3u);
     CHECK(FrameXr::PerGame::KeysOf(Id::DepthEdges) == std::vector<std::string>{"depth_edges"});
     Settings::SetActiveConsole(Settings::ConsoleGroup::DS);
     CHECK(FrameXr::PerGame::KeysOf(Id::LayerDepth) == std::vector<std::string>{"ds_layer_depth"});
     CHECK(FrameXr::PerGame::KeysOf(Id::InvertDepth) ==
           std::vector<std::string>{"ds_invert_depth"});
-    CHECK(v.ds_depth_edges.GetDefault() == 0u);
+    CHECK(v.ds_depth_edges.GetDefault() == 3u);
     CHECK(FrameXr::PerGame::KeysOf(Id::DepthEdges) == std::vector<std::string>{"ds_depth_edges"});
     CHECK(v.ds_3d_depth.GetDefault() == 100u);
     CHECK(FrameXr::PerGame::KeysOf(Id::Ds3dDepth) == std::vector<std::string>{"ds_3d_depth"});
