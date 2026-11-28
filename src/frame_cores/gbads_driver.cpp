@@ -404,13 +404,15 @@ void GbaDsDriver::TakePictures() {
             secondary_h = static_cast<uint32_t>(pictures[1].height);
         }
     }
-    // The game's picture is the GBA's size, whatever the loop does
-    const bool game = pictures[0].width == static_cast<int>(kWidth) &&
-                      pictures[0].height == static_cast<int>(kHeight) &&
-                      Copy(pictures[0], primary);
-    if (game) {
-        primary_w = kWidth;
-        primary_h = kHeight;
+    // The game's picture is the GBA's size (or wider/taller with a widescreen patch), whatever the
+    // loop does.
+    const bool game_size = pictures[0].width >= static_cast<int>(kWidth) &&
+                           pictures[0].height >= static_cast<int>(kHeight) &&
+                           pictures[0].width <= static_cast<int>(kWidth) + 2 * WIDE_MARGIN_MAX &&
+                           pictures[0].height <= static_cast<int>(kHeight) + 2 * WIDE_MARGIN_MAX;
+    if (game_size && Copy(pictures[0], primary)) {
+        primary_w = static_cast<uint32_t>(pictures[0].width);
+        primary_h = static_cast<uint32_t>(pictures[0].height);
         return;
     }
     const DriverPicture own = services.picture();

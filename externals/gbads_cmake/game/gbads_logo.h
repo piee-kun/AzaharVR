@@ -20,7 +20,7 @@ void gds_logo_end(void);
  * profile, or the name does not fit (a cut one would be another file). */
 bool gds_logo_path(const char* dir, const char* code, uint32_t file_crc, char* out, size_t n);
 /* Queues the making of `path` in `dir`, which is made. Not if it is there or was tried before. */
-void gds_logo_want(const char* rom, const char* code, const char* dir, const char* path);
+void gds_logo_want(const char* rom, const char* code, uint32_t file_crc, const char* dir, const char* path);
 /* A PNG no larger than the GBA's screen, R G B A bytes, to free(); NULL: not there, or not one. */
 uint8_t* gds_logo_read(const char* path, int* w, int* h);
 

@@ -2918,3 +2918,124 @@ TEST_CASE("Layer Depth: GBA sprites move by their own OAM priority", "[frame_cor
         }
     }
 }
+
+TEST_CASE("Layer Depth: Depth Edges modes on GBA", "[frame_cores][layer_depth]") {
+    using Common::LayerDepth::EdgeMode;
+    using Common::LayerDepth::Eye;
+    using Common::LayerDepth::kBeyond;
+
+    // MakeDeepRom(true) has BG0 at priority 1 and BG1 at priority 3; WithBackdrop gives a non-black
+    // backdrop so uncovered pixels are visually distinct from kBeyond (solid black).
+    const auto rom = WithBackdrop(MakeDeepRom(true));
+
+    const auto run_mode = [&](EdgeMode mode) {
+        Common::LayerDepth::Get().edge_mode.store(mode, std::memory_order_relaxed);
+        DepthGame game(true, rom, 3);
+        for (int i = 0; i < 6; ++i) {
+            game.Run();
+        }
+        return std::pair{game.Seen(Eye::Right), game.out.layer_shift};
+    };
+
+    const auto [black_pic, black_shift] = run_mode(EdgeMode::Black);
+    CHECK(black_shift == 0.0f);
+    CHECK(black_pic[80 * 240 + 0] == kBeyond);
+    CHECK(black_pic[80 * 240 + 20] != kBeyond);
+
+    const auto [stretch_pic, stretch_shift] = run_mode(EdgeMode::Stretch);
+    CHECK(stretch_shift == 0.0f);
+    CHECK(stretch_pic[80 * 240 + 0] != kBeyond);
+
+    const auto [overscan_pic, overscan_shift] = run_mode(EdgeMode::Overscan);
+    CHECK(overscan_shift == 0.0f);
+    CHECK(overscan_pic[80 * 240 + 0] != kBeyond);
+
+    const auto [crop_pic, crop_shift] = run_mode(EdgeMode::Crop);
+    CHECK(crop_shift > 0.0f);
+    (void)crop_pic;
+
+    Common::LayerDepth::Get().edge_mode.store(EdgeMode::Black, std::memory_order_relaxed);
+}
+
+TEST_CASE("GBA widescreen: a GBA DS widescreen IPS patch widens the picture", "[frame_cores]") {
+    auto make_ips = [](uint8_t num, uint8_t den, uint16_t w, uint16_t h) {
+        std::vector<uint8_t> ips{'P', 'A', 'T', 'C', 'H', 0x00, 0x10, 0x00, 0x00, 0x20};
+        constexpr std::string_view kMagic = "GBADS-WIDESCREEN";
+        ips.insert(ips.end(), kMagic.begin(), kMagic.end());
+        ips.push_back(1);
+        ips.push_back(num);
+        ips.push_back(den);
+        ips.push_back(0);
+        ips.push_back(static_cast<uint8_t>(w & 0xFF));
+        ips.push_back(static_cast<uint8_t>(w >> 8));
+        ips.push_back(static_cast<uint8_t>(h & 0xFF));
+        ips.push_back(static_cast<uint8_t>(h >> 8));
+        ips.insert(ips.end(), 8, 0);
+        ips.insert(ips.end(), {'E', 'O', 'F'});
+        return ips;
+    };
+
+    TempDir tmp("gbawide");
+    auto rom = MakeFlatRom(true);
+    if (rom.size() < 0x2000) {
+        rom.resize(0x2000, 0xFF);
+    }
+
+    SECTION("16:9 patch in game_dir/mods and save-state reload") {
+        const auto rom_path = tmp.path / "test_wide.gba";
+        WriteFile(rom_path, rom);
+
+        const auto mods_dir = tmp.path / "game" / "mods";
+        std::filesystem::create_directories(mods_dir);
+        WriteFile(mods_dir / "Test (16-9).ips", make_ips(16, 9, 284, 160));
+
+        FrameCores::CorePaths paths;
+        paths.game_dir = (tmp.path / "game").string();
+        paths.cheat_dir = (tmp.path / "cheats").string();
+        FrameCores::CoreBootOptions opts;
+        opts.layer_depth = 3;
+
+        FrameCores::GbaCore core;
+        REQUIRE(core.Load(rom_path.string(), paths, opts));
+        const auto caps = core.GetCapabilities();
+        CHECK(caps.screens.top_aspect == Catch::Approx(284.0f / 160.0f));
+        CHECK_FALSE(caps.layer_depth);
+
+        FrameCores::FrameOutput out;
+        core.RunFrame(out);
+        CHECK(out.primary.width == 284u);
+        CHECK(out.primary.height == 160u);
+        CHECK(out.primary.pixels != nullptr);
+
+        std::vector<uint8_t> state;
+        REQUIRE(core.SaveStateToMemory(state));
+        core.RunFrame(out);
+        REQUIRE(core.LoadStateFromMemory(state.data(), state.size()));
+        core.AfterStateLoad();
+        core.RunFrame(out);
+        CHECK(out.primary.width == 284u);
+        CHECK(out.primary.height == 160u);
+        core.Unload();
+    }
+
+    SECTION("4:3 vertical patch beside the ROM") {
+        const auto rom_path = tmp.path / "tall_wide.gba";
+        WriteFile(rom_path, rom);
+        WriteFile(tmp.path / "tall_wide.ips", make_ips(4, 3, 240, 180));
+
+        FrameCores::CorePaths paths;
+        paths.game_dir = (tmp.path / "tall_game").string();
+        paths.cheat_dir = (tmp.path / "tall_cheats").string();
+        FrameCores::CoreBootOptions opts;
+
+        FrameCores::GbaCore core;
+        REQUIRE(core.Load(rom_path.string(), paths, opts));
+        CHECK(core.GetCapabilities().screens.top_aspect == Catch::Approx(240.0f / 180.0f));
+
+        FrameCores::FrameOutput out;
+        core.RunFrame(out);
+        CHECK(out.primary.width == 240u);
+        CHECK(out.primary.height == 180u);
+        core.Unload();
+    }
+}

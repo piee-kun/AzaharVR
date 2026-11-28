@@ -40,6 +40,41 @@ namespace {
 
 constexpr uint32_t kGbaWidth = GBA_W;
 constexpr uint32_t kGbaHeight = GBA_H;
+constexpr int kMaxModPatches = 8;
+
+bool IsPatchFile(const std::filesystem::path& path) {
+    std::string ext = path.extension().string();
+    std::transform(ext.begin(), ext.end(), ext.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return ext == ".ips" || ext == ".bps" || ext == ".ups";
+}
+
+/// Enabled .ips/.bps/.ups patch files in <game_dir>/mods/ or <game_dir>/patches/ (sorted).
+/// Empty: let gba-ds auto-apply any patch file placed beside the ROM.
+std::vector<std::string> FindModPatches(const std::string& game_dir) {
+    std::vector<std::string> out;
+    if (game_dir.empty()) {
+        return out;
+    }
+    const auto base = FsPath(game_dir);
+    for (const char* sub : {"mods", "patches"}) {
+        std::error_code ec;
+        const auto dir = base / sub;
+        if (!std::filesystem::is_directory(dir, ec)) {
+            continue;
+        }
+        for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
+            if (!entry.is_regular_file(ec)) {
+                continue;
+            }
+            if (IsPatchFile(entry.path())) {
+                out.push_back(FsUtf8(entry.path()));
+            }
+        }
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
 
 bool EnsureDir(const std::string& dir) {
     if (dir.empty()) {
@@ -116,6 +151,11 @@ struct GbaCore::Impl {
         };
         services.rumble = [this] { return std::clamp(emu_rumble_level(&emu), 0.0f, 1.0f); };
         services.picture = [this] {
+            if (emu_wide_active()) {
+                const uint32_t w = static_cast<uint32_t>(emu_wide_w());
+                const uint32_t h = static_cast<uint32_t>(emu_wide_h());
+                return DriverPicture{emu_wide_compose(emu.fb), w, h, w};
+            }
             return DriverPicture{emu.fb, kGbaWidth, kGbaHeight, kGbaWidth}; // XBGR8888
         };
         services.layer_shift = [this] { return eyes.EdgeShift(); };
@@ -127,10 +167,30 @@ struct GbaCore::Impl {
         info.game_code = emu.gameCode;
         const bool gbads_known = opts.enable_mapcap && HasTwoScreens(info.kind, info.game_code);
         const auto known = DriverRunner::WhatKnows(rom_path, gbads_known);
-        caps.layer_depth = eyes.Attach(emu.core);
-        eyes.SetDepth(opts.layer_depth);
-        driver.Start(DriverRunner::Choose(opts, known), known, std::move(services), info, opts,
-                     save_path, caps);
+        const DriverKind chosen = DriverRunner::Choose(opts, known);
+        EmuWide wide{};
+        bool want_wide = false;
+        if (chosen != DriverKind::PokeDaisy) {
+            int num = 0;
+            int den = 0;
+            if (const char* force = std::getenv("GBADS_WIDE");
+                force && std::sscanf(force, "%d:%d", &num, &den) == 2 && num > 0 && den > 0) {
+                want_wide = emu_wide_ratio(num, den, &wide);
+            } else {
+                want_wide = emu_wide_find(&emu, &wide);
+            }
+        }
+        if (want_wide && emu_wide_on(&emu, &wide)) {
+            const uint32_t w = static_cast<uint32_t>(emu_wide_w());
+            const uint32_t h = static_cast<uint32_t>(emu_wide_h());
+            caps.screens.top_aspect = static_cast<float>(w) / static_cast<float>(h);
+            caps.layer_depth = false;
+            LOG_INFO(Core, "GbaCore: widescreen {}:{} ({}x{})", wide.num, wide.den, w, h);
+        } else {
+            caps.layer_depth = eyes.Attach(emu.core);
+            eyes.SetDepth(opts.layer_depth);
+        }
+        driver.Start(chosen, known, std::move(services), info, opts, save_path, caps);
     }
 
     void ApplyAllCheats() {
@@ -198,7 +258,24 @@ bool GbaCore::Load(const std::string& rom_path, const CorePaths& paths,
         }
     }
 
+    const std::vector<std::string> mod_patches = FindModPatches(paths.game_dir);
+    if (!mod_patches.empty()) {
+        char plan[kMaxModPatches][1024]{};
+        int count = 0;
+        for (const std::string& p : mod_patches) {
+            if (count >= kMaxModPatches || p.size() >= sizeof(plan[0])) {
+                continue;
+            }
+            std::snprintf(plan[count], sizeof(plan[count]), "%s", p.c_str());
+            ++count;
+        }
+        emu_patch_plan(count > 0 ? rom_path.c_str() : nullptr, plan, count);
+    } else {
+        emu_patch_plan(nullptr, nullptr, 0);
+    }
+
     if (!emu_open(&impl->emu, rom_path.c_str(), impl->save_path.c_str(), true)) {
+        emu_patch_plan(nullptr, nullptr, 0);
         LOG_ERROR(Core, "GbaCore: emu_open failed for {}", rom_path);
         return false;
     }
@@ -250,6 +327,7 @@ void GbaCore::Unload() {
         emu_close(&impl->emu);
         impl->loaded = false;
     }
+    emu_patch_plan(nullptr, nullptr, 0);
 }
 
 void GbaCore::Reset() {
@@ -312,14 +390,9 @@ bool GbaCore::LoadStateFromMemory(const uint8_t* data, std::size_t size) {
     if (expected == 0 || size < expected) {
         return false;
     }
-    VFile* vf = VFileFromConstMemory(data, size);
-    if (!vf) {
-        return false;
-    }
-    // As emu_state_load_file: the save file changes only when the game saves.
-    const bool ok = mCoreLoadStateNamed(impl->emu.core, vf, SAVESTATE_RTC);
-    vf->close(vf);
-    return ok;
+    // As emu_state_load_file: the save file changes only when the game saves, and HUD split /
+    // widescreen margin renderers are resynced to the loaded video state.
+    return emu_state_load_mem(&impl->emu, data, size);
 }
 
 bool GbaCore::StateSafeNow() const {

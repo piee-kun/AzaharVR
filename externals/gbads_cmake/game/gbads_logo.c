@@ -57,9 +57,18 @@ static int gds_logo_rename(const char* tmp, const char* out) {
     return -1;
 }
 
+/* Keep logo_dir strictly PNG-only: skip logo.c's persistent .none failure markers (in-memory tried
+ * list still avoids retrying during the session). */
+static FILE* gds_logo_fopen(const char* path, const char* mode) {
+    size_t len = path ? strlen(path) : 0;
+    if (len >= 5 && strcmp(path + len - 5, ".none") == 0) return NULL;
+    return fopen(path, mode);
+}
+
 /* GBADS_SYNC would do the work on the caller's thread, GBADS_LOGO_DEBUG writes more files */
 #define getenv(n) ((char*) 0)
 #define fprintf gds_logo_fprintf
+#define fopen(p, m) gds_logo_fopen((p), (m))
 #define rename(a, b) gds_logo_rename((a), (b))
 /* no stbi_ name leaves the object */
 #define STB_IMAGE_WRITE_STATIC
@@ -68,6 +77,7 @@ static int gds_logo_rename(const char* tmp, const char* out) {
 
 #undef getenv
 #undef fprintf
+#undef fopen
 #undef rename
 
 #define STB_IMAGE_STATIC
@@ -81,6 +91,7 @@ void gds_logo_begin(void (*log)(void* ctx, const char* text), void* ctx) {
     /* logo_shutdown is for the app's end: it leaves these set, and the job it cut short counts itself
      * off after `pending` was cleared. No thread of logo.c's is alive here. */
     cancelAll = false;
+    cancelJob = false;
     stopping = false;
     pending = finished = 0;
     logo_pause(true); /* a game is played: only its own logo */
@@ -110,10 +121,10 @@ bool gds_logo_path(const char* dir, const char* code, uint32_t file_crc, char* o
     return false;
 }
 
-void gds_logo_want(const char* rom, const char* code, const char* dir, const char* path) {
+void gds_logo_want(const char* rom, const char* code, uint32_t file_crc, const char* dir, const char* path) {
     if (strlen(rom) >= GDS_LOGO_PATH || strlen(path) >= GDS_LOGO_PATH) return;
     if (exists(path) || (mkdir(dir, 0755) && errno != EEXIST)) return;
-    logo_request(rom, code, path);
+    logo_request(rom, code, file_crc, path);
     logo_front(code, true);
 }
 
