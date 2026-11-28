@@ -1614,9 +1614,10 @@ void Runtime::FrameLoop() {
                 }
                 // AzaharFrame flash: the black backing, a layer of its own under the screen, the
                 // same pose, size, shape and eye, on every refresh while Motion Clarity is on.
-                // AzaharVR passthrough: none under a see-through top screen (the room shows).
+                // AzaharVR passthrough: none under a see-through top screen (the room or key
+                // colour shows).
                 if (top && top_layers.backing && !(to_proj && !proj_also_quads) &&
-                    see_through != ST::Mode::Alpha) {
+                    see_through == ST::Mode::Off) {
                     Quad b = backing;
                     b.pose = pose;
                     b.size = size;

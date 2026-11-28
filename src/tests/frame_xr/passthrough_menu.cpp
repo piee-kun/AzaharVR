@@ -42,7 +42,7 @@ TEST_CASE("Passthrough: the rows, their words and locks", "[passthrough]") {
     CHECK(PerGameSetting(Id::SeeThroughSky));
     CHECK_FALSE(PerGameSetting(Id::KeyColor));
     CHECK_FALSE(PerGameSetting(Id::Background));
-    CHECK(SectionOf(Id::SeeThroughSky) == SettingsSection::Immersive);
+    CHECK(SectionOf(Id::SeeThroughSky) == SettingsSection::Graphics);
     CHECK(SectionOf(Id::KeyColor) == SettingsSection::General);
 
     CHECK(SeeThroughSkyLock(true, 0) == Lock::BackgroundBlack);
@@ -63,7 +63,9 @@ TEST_CASE("Passthrough: the rows, their words and locks", "[passthrough]") {
     CHECK_FALSE(has(SettingsSection::General, Id::KeyColor));
     m.background = 2;
     CHECK(has(SettingsSection::General, Id::KeyColor)); // only while Chroma Key
-    CHECK(has(SettingsSection::Immersive, Id::SeeThroughSky));
+    CHECK(has(SettingsSection::Graphics, Id::SeeThroughSky));
+    CHECK_FALSE(has(SettingsSection::Immersive, Id::SeeThroughSky));
     m.immersive_mode = 0;
-    CHECK(has(SettingsSection::Immersive, Id::SeeThroughSky)); // in every mode
+    CHECK(has(SettingsSection::Graphics, Id::SeeThroughSky)); // in every mode
+    CHECK_FALSE(has(SettingsSection::Immersive, Id::SeeThroughSky));
 }
