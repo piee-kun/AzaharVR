@@ -240,6 +240,8 @@ Hold **Menu** for 1 second in a game. The game pauses, its screens dim, and the 
 
 Point and pull the trigger or press **A**. Either stick scrolls a long list, faster the further you push it and the longer you hold it; a quick tap moves one row. You can also hold the trigger on a list and drag it, or grab the scrollbar on the right and drag it, or click above or below it to jump a page. Rest the beam on a setting for a moment to see what it does. **Hide Secondary Screen** applies the next time the game starts; the rest apply at once.
 
+On the Steam Frame, point at the menu and hold a grip to move it. It stays where you let go until it closes.
+
 **Azahar's Window** shows the window itself, with the same controls as above, for everything else: the game's **Properties**, the **Emulation** menu and any dialog, which also brings the window up by itself. Press **B** with nothing open there to go back to the menu.
 
 To go back to the game, select **Continue**, press **B**, or hold **Menu** for 1 second again. Holding **View** for 1.5 seconds stops the game. The Full immersive modes show the normal screens while the menu is open.

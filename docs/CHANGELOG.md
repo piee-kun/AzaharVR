@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.4.2 (November 2026)
+
+Passthrough works on the Steam Frame again, and a game's sky can show your room. **Layer Depth** goes deeper, and DS and GBA games play in side-by-side 3D in Azahar's window.
+
+### Passthrough and See-Through Sky (New)
+
+- Fixed: **Background** > **Passthrough** showed a black screen on the Steam Frame.
+- **Background** has a new choice, **Chroma Key**, with **Key Color**: **Green**, **Blue** or **Magenta**, the colour Virtual Desktop or OBS removes to show your room.
+- **See-Through Sky**, per game: where the game draws only its sky, your room shows instead, so its world sits in your room. Needs **Passthrough** or **Chroma Key**.
+- 3DS games: in **Settings** > **Graphics**, in the normal screens and the Immersive Modes. It works in games that draw their sky behind everything else.
+- DS, GBA and Game Boy games: under **Layer Depth**, in place of the backmost layer.
+
+### Layer Depth
+
+- Goes up to 6, from 3.
+- GBA sprites sit at the depth of their own layer, as on the DS.
+- No more thin black lines between tiles that move apart, in GBA and DS games.
+- **3D Depth**, for DS games under **Layer Depth**: 0 to 100%. Lower it if 2D text floats above the world, as in Dragon Quest IX.
+
+### Azahar's Window
+
+- A **2D** / **SBS** / **SBS Full** button next to **VR** switches side-by-side 3D. DS, GBA and Game Boy games show their **Layer Depth** in it, which turns on if it was off.
+
+### Steam Frame
+
+- Point at the in-game menu and hold a grip to move it. It stays where you let go until it closes.
+
 ## 1.4.1 (November 2026)
 
 Eye-tracked **Foveated Rendering**, and fixes for Vive XR Elite, Touch and Index controllers.
