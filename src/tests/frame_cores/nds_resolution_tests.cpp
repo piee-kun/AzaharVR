@@ -641,6 +641,24 @@ TEST_CASE("DS resolution: See-Through Sky is put in the compositor and the final
     }
 }
 
+TEST_CASE("DS resolution: 2D seam sealing compiles with edges and See-Through Sky",
+          "[frame_cores]") {
+    std::string fragment = k2DCompositorFS;
+    REQUIRE(FrameCores::NdsGlEdge::Patch(fragment));
+    REQUIRE(FrameCores::NdsGlSeam::Patch(fragment));
+    REQUIRE(FrameCores::NdsGlSky::Patch(fragment));
+    CHECK(fragment.find("uSeamShifts") != std::string::npos);
+    std::string log;
+    const bool compiles = DsGl::Compiles(k2DCompositorVS, fragment, log);
+    INFO(log);
+    CHECK(compiles);
+    for (const char* source : {k2DSpriteFS, k3DRenderFS, k3DClearFS, kFinalPassFS}) {
+        std::string same = source;
+        CHECK(FrameCores::NdsGlSeam::Patch(same));
+        CHECK(same == source);
+    }
+}
+
 namespace {
 
 /// A GPU3D's frame, of polygons with their corners in 16ths of a pixel.

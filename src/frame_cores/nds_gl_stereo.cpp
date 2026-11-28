@@ -90,15 +90,24 @@ void EndAtEdge(std::string& source) {
     if (!NdsGlEdge::Patch(source)) {
         LOG_ERROR(Core, "NdsCore: an eye has what is beyond its edge: another shader");
     }
+    if (!NdsGlSeam::Patch(source)) {
+        LOG_ERROR(Core, "NdsCore: 2D seam sealing is not in the eyes: another shader");
+    }
     if (!NdsGlSky::Patch(source)) { // AzaharVR passthrough
         LOG_ERROR(Core, "NdsCore: See-Through Sky is not in the eyes: another shader");
     }
 }
 
 /// Where nothing is at the edge, for the next draw with the program.
-void SetEdge(GLuint program, const std::array<GLuint, 4>& edge) {
+void SetEdge(GLuint program, const std::array<GLuint, 4>& edge,
+             const NdsDepth::LayerShifts& shifts) {
     glUseProgram(program);
     glUniform4ui(glGetUniformLocation(program, "uEdge"), edge[0], edge[1], edge[2], edge[3]);
+    const GLint seam_loc = glGetUniformLocation(program, "uSeamShifts");
+    if (seam_loc >= 0) {
+        glUniform4ui(seam_loc, static_cast<GLuint>(shifts[0]), static_cast<GLuint>(shifts[1]),
+                     static_cast<GLuint>(shifts[2]), static_cast<GLuint>(shifts[3]));
+    }
 }
 
 /// Drawing a line moves the windows' state on: all start from the same.
@@ -152,7 +161,7 @@ public:
             for (std::size_t i = 0; i < edge.size(); ++i) {
                 edge[i] = static_cast<GLuint>(ends[i]);
             }
-            SetEdge(this->*Open(CompositorTag{}), edge);
+            SetEdge(this->*Open(CompositorTag{}), edge, shifts);
             this->*Open(OamDirtyTag{}) = true;
         }
         // AzaharVR passthrough: See-Through Sky (nds_gl_edge.h NdsGlSky)

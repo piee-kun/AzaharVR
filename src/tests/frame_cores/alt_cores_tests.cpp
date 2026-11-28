@@ -2801,3 +2801,88 @@ TEST_CASE("Layer Depth goes by the driver", "[frame_cores]") {
     CHECK(runner.Missteps() == 0);
     runner.Stop();
 }
+
+TEST_CASE("Layer Depth: GBA seals interior seams on opaque tiled maps", "[frame_cores]") {
+    // Mode 0 split tilemap: left half (cols 0..14) on BG1 (prio 1, red), right half (cols 15..29)
+    // on BG2 (prio 3, blue), black backdrop (0x0000). Unshifted picture has zero backdrop pixels;
+    // shifting BG1 and BG2 apart would otherwise tear a black vertical seam at x=120.
+    std::vector<uint8_t> rom = MakeHomebrewGbaRom();
+    const uint32_t code[] = {
+        0xE3A00301u, // mov r0, #0x04000000
+        0xE3A01080u, // mov r1, #0x80            forced blank
+        0xE1C010B0u, // strh r1, [r0]
+        0xE3A02405u, // mov r2, #0x05000000      palette
+        0xE3A03000u, // mov r3, #0               color 0 = black (backdrop)
+        0xE1C230B0u, // strh r3, [r2]
+        0xE3A0301Fu, // mov r3, #0x001F          color 1 = red
+        0xE1C230B2u, // strh r3, [r2, #2]
+        0xE3A03C7Cu, // mov r3, #0x7C00          color 2 = blue
+        0xE1C230B4u, // strh r3, [r2, #4]
+        0xE3A02406u, // mov r2, #0x06000000      tiles 0 (clear), 1 (red), 2 (blue)
+        0xE3A03000u, // mov r3, #0
+        0xE3A04008u, // mov r4, #8
+        0xE4823004u, // str r3, [r2], #4
+        0xE2544001u, // subs r4, r4, #1
+        0x1AFFFFFCu, // bne
+        0xE59F307Cu, // ldr r3, =0x11111111      (idx 16 -> idx 49, off 0x7C)
+        0xE3A04008u, // mov r4, #8
+        0xE4823004u, // str r3, [r2], #4
+        0xE2544001u, // subs r4, r4, #1
+        0x1AFFFFFCu, // bne
+        0xE59F306Cu, // ldr r3, =0x22222222      (idx 21 -> idx 50, off 0x6C)
+        0xE3A04008u, // mov r4, #8
+        0xE4823004u, // str r3, [r2], #4
+        0xE2544001u, // subs r4, r4, #1
+        0x1AFFFFFCu, // bne
+        // Map 8 (BG1 at 0x06004000): tile 1 for col < 15, 0 otherwise
+        // Map 9 (BG2 at 0x06004800): tile 2 for col >= 15, 0 otherwise
+        0xE3A02406u, // mov r2, #0x06000000
+        0xE2822901u, // add r2, r2, #0x4000
+        0xE3A04000u, // mov r4, #0               idx 0..1023
+        0xE204501Fu, // and r5, r4, #31          col
+        0xE355000Fu, // cmp r5, #15
+        0x33A06001u, // movlo r6, #1
+        0x23A06000u, // movhs r6, #0
+        0x33A07000u, // movlo r7, #0
+        0x23A07002u, // movhs r7, #2
+        0xE1C260B0u, // strh r6, [r2]
+        0xE2828B02u, // add r8, r2, #0x800
+        0xE1C870B0u, // strh r7, [r8]
+        0xE2822002u, // add r2, r2, #2
+        0xE2844001u, // add r4, r4, #1
+        0xE3540B01u, // cmp r4, #1024
+        0x3AFFFFF2u, // blo
+        // BG1CNT = screen base 8, prio 1 (0x0801); BG2CNT = screen base 9, prio 3 (0x0903)
+        0xE59F301Cu, // ldr r3, =0x09030801      (idx 42 -> idx 51, off 0x1C)
+        0xE1C030BAu, // strh r3, [r0, #0x0A]     BG1CNT
+        0xE1A03823u, // lsr r3, r3, #16
+        0xE1C030BCu, // strh r3, [r0, #0x0C]     BG2CNT
+        0xE3A01C06u, // mov r1, #0x0600          Mode 0, BG1 + BG2 on
+        0xE1C010B0u, // strh r1, [r0]
+        0xEAFFFFFEu, // b .
+        0x11111111u, // idx 49
+        0x22222222u, // idx 50
+        0x09030801u, // idx 51
+    };
+    size_t pc = 0xC0;
+    for (const uint32_t word : code) {
+        PutLE32(rom, pc, word);
+        pc += 4;
+    }
+    DepthGame game(true, rom, 3);
+    for (int i = 0; i < 6; ++i) {
+        game.Run();
+    }
+    for (const Eye eye : {Eye::Left, Eye::Right}) {
+        const Pixels pic = game.Seen(eye);
+        REQUIRE(pic.size() == 240u * 160u);
+        // Interior x in [10, 230) must have zero black backdrop seams (every pixel red or blue)
+        int black = 0;
+        for (int x = 10; x < 230; ++x) {
+            if ((pic[80 * 240 + x] & 0x00FFFFFFu) == 0u) {
+                ++black;
+            }
+        }
+        CHECK(black == 0);
+    }
+}

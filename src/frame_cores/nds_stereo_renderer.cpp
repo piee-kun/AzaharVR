@@ -151,6 +151,13 @@ public:
         columns = NdsDepth::MakeEdgeColumns(ends);
     }
 
+    /// The eye's full layer shifts (for interior seam sealing, normal and inverted alike).
+    void SetShifts(const NdsDepth::LayerShifts& eye_shifts_) {
+        eye_shifts = eye_shifts_;
+        const auto [lo, hi] = std::minmax_element(eye_shifts.begin(), eye_shifts.end());
+        max_seam = *hi - *lo;
+    }
+
     void DrawSprites(u32 line) override {
         SoftRenderer2D::DrawSprites(line);
         u32* const sprites = this->*Open(SpritesTag{});
@@ -175,6 +182,7 @@ public:
         if (keys && ((GPU2D.DispCnt >> 16) & 3) == 1) { // AzaharVR passthrough: its layers shown
             KeyLine(GPU2D, drawn, keys);
         }
+        SealSeams(drawn, out, keys);
         for (int x = columns.begin; x < columns.end; ++x) {
             const u32 top = drawn[x];
             const u32 under = drawn[x + kWidth];
@@ -192,14 +200,91 @@ public:
     /// AzaharVR passthrough: See-Through Sky: where it is drawn, the line's pixels that are its
     /// backmost layer, 1 a pixel (else 0); none while null.
     u8* keyed = nullptr;
+    /// The unshifted game line's BGOBJLine (for interior seam sealing); null when not available.
+    const u32* game_drawn = nullptr;
 
 private:
     bool IsBeyond(u32 pixel, int x) const {
         return NdsDepth::IsBeyond(x, NdsDepth::PixelShift(pixel >> 24, GPU2D.BGCnt, shifts));
     }
 
+    /// Seal narrow interior backdrop seams torn open between adjacent shifted 2D layers when the
+    /// unshifted scanline has no interior backdrop. Mirrors GBA's SealSeams.
+    void SealSeams(const u32* drawn, u32* out, u8* keys) {
+        if (!game_drawn || max_seam <= 0 || ((GPU2D.DispCnt >> 16) & 3) != 1 ||
+            (GPU2D.DispCnt & 7) != 0) {
+            return;
+        }
+        const auto width = static_cast<int>(kWidth);
+        int first_written = 0;
+        while (first_written < width && ((game_drawn[first_written] >> 24) & 0x20u) != 0) {
+            ++first_written;
+        }
+        int last_written = width - 1;
+        while (last_written > first_written && ((game_drawn[last_written] >> 24) & 0x20u) != 0) {
+            --last_written;
+        }
+        if (first_written >= last_written) {
+            return;
+        }
+        for (int gx = first_written + 1; gx < last_written; ++gx) {
+            if (((game_drawn[gx] >> 24) & 0x20u) != 0) {
+                return;
+            }
+        }
+        const u32* const sprites = this->*Open(SpritesTag{});
+        const bool has_3d = GPU2D.Num == 0 && (GPU2D.DispCnt & 8u) != 0;
+        const auto info = [&](int x) -> std::pair<int, int> {
+            const u32 flags = drawn[x] >> 24;
+            if ((flags & 0xC0u) != 0) {
+                const int prio = GPU2D.BGCnt[0] & 3;
+                return {0, prio * 2 + 1};
+            }
+            if ((flags & 0x10u) != 0) {
+                const int prio = static_cast<int>((sprites[x] >> 16) & 3u);
+                return {eye_shifts[prio], prio * 2};
+            }
+            if ((flags & 0x0Fu) != 0) {
+                const int bg = std::countr_zero(flags & 0x0Fu);
+                const int prio = GPU2D.BGCnt[bg] & 3;
+                const int shift = (bg == 0 && has_3d) ? 0 : eye_shifts[prio];
+                return {shift, prio * 2 + 1};
+            }
+            return {eye_shifts[3], 7};
+        };
+        for (int x = 1; x < width - 1;) {
+            if (((drawn[x] >> 24) & 0x20u) == 0) {
+                ++x;
+                continue;
+            }
+            const int run_l = x;
+            while (x < width && ((drawn[x] >> 24) & 0x20u) != 0) {
+                ++x;
+            }
+            const int run_r = x;
+            if (run_r >= width) {
+                continue;
+            }
+            const auto [shift_l, rank_l] = info(run_l - 1);
+            const auto [shift_r, rank_r] = info(run_r);
+            const int gap = shift_r - shift_l;
+            if (gap <= 0 || run_r - run_l > gap) {
+                continue;
+            }
+            const int src = rank_l >= rank_r ? run_l - 1 : run_r;
+            for (int fx = run_l; fx < run_r; ++fx) {
+                out[fx] = out[src];
+                if (keys) {
+                    keys[fx] = keys[src];
+                }
+            }
+        }
+    }
+
     melonDS::SoftRenderer& parent;
     NdsDepth::LayerShifts shifts{};
+    NdsDepth::LayerShifts eye_shifts{};
+    int max_seam = 0;
     NdsDepth::EdgeColumns columns{};
 };
 
@@ -223,6 +308,8 @@ public:
         const NdsDepth::LayerShifts ends = NdsDepth::EdgeLayers(depth, eye);
         static_cast<Eye2D&>(*Rend2D_A).SetEnds(ends);
         static_cast<Eye2D&>(*Rend2D_B).SetEnds(ends);
+        static_cast<Eye2D&>(*Rend2D_A).SetShifts(layers);
+        static_cast<Eye2D&>(*Rend2D_B).SetShifts(layers);
     }
     const NdsDepth::LayerShifts& Layers() const {
         return layers;
@@ -517,6 +604,8 @@ void StereoSoft::DrawScanline(u32 line) {
 
     const bool bg0_on = (GPU.GPU2D_A.LayerEnable & 1) != 0;
     const bool flat = draws[0] && NdsDepth::IsFlatLine(GPU.GPU2D_A.DispCnt, bg0_on, has_3d);
+    const u32* const game_line_a = static_cast<melonDS::SoftRenderer2D&>(*Rend2D_A).*Open(LineTag{});
+    const u32* const game_line_b = static_cast<melonDS::SoftRenderer2D&>(*Rend2D_B).*Open(LineTag{});
     for (const auto& eye : eyes) {
         const SavedEngine saved_a{GPU.GPU2D_A};
         const SavedEngine saved_b{GPU.GPU2D_B};
@@ -534,10 +623,14 @@ void StereoSoft::DrawScanline(u32 line) {
             GPU.GPU2D_B.Enabled = false;
         }
 
+        static_cast<Eye2D&>(*eye->Rend2D_A).game_drawn = (draws[0] && !flat) ? game_line_a : nullptr;
+        static_cast<Eye2D&>(*eye->Rend2D_B).game_drawn = draws[1] ? game_line_b : nullptr;
         const bool capture = GPU.CaptureEnable;
         GPU.CaptureEnable = false; // the game's VRAM is of its own picture
         eye->DrawScanline(line);
         GPU.CaptureEnable = capture;
+        static_cast<Eye2D&>(*eye->Rend2D_A).game_drawn = nullptr;
+        static_cast<Eye2D&>(*eye->Rend2D_B).game_drawn = nullptr;
     }
 
     if (flat) {
