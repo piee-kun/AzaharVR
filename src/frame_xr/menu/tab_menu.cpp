@@ -2188,7 +2188,7 @@ std::string ExplainFor(Id id) {
         return "Shows the Background where the game draws only its sky, so its world sits in "
                "your room.";
     case Id::Ds3dDepth:
-        return "Strength of stereoscopic 3D in DS 3D scenes.";
+        return "How deep a DS game's 3D scenes look. Lower it if 2D text floats above the world.";
     case Id::FaceButtons:
         return "How A, B, X and Y map to the 3DS.";
     case Id::ControllerType: // AzaharVR pchelp
