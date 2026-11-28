@@ -2,31 +2,32 @@
 
 ## 1.4.2 (November 2026)
 
-Passthrough works on the Steam Frame again, and a game's sky can show your room. **Layer Depth** goes deeper, and DS and GBA games play in side-by-side 3D in Azahar's window.
+Passthrough now works correctly on the Steam Frame. Improved 3D **Layer Depth** with more customization, and quick, accessible side-by-side (SBS) 3D, Half and Full, for flat-screen windows.
 
-### Passthrough and See-Through Sky (New)
+### Passthrough and Chroma Key
 
-- Fixed: **Background** > **Passthrough** showed a black screen on the Steam Frame.
-- **Background** has a new choice, **Chroma Key**, with **Key Color**: **Green**, **Blue** or **Magenta**, the colour Virtual Desktop or OBS removes to show your room.
-- **See-Through Sky**, per game: where the game draws only its sky, your room shows instead, so its world sits in your room. Needs **Passthrough** or **Chroma Key**.
-- 3DS games: in **Settings** > **Graphics**, in the normal screens and the Immersive Modes. It works in games that draw their sky behind everything else.
-- DS, GBA and Game Boy games: under **Layer Depth**, in place of the backmost layer.
+- **Passthrough** now works correctly on the Steam Frame.
+- You can now use **Chroma Key** as the **Background**, with **Key Color**: **Green**, **Blue** or **Magenta**.
+- **See-Through Sky** (Very Experimental), with **Passthrough** or **Chroma Key**:
+  - 3DS games: in **Settings** > **Graphics**.
+  - DS and GBA games: under **Layer Depth**, which has to be at least 1.
 
 ### Layer Depth
 
 - Goes up to 6, from 3.
 - GBA sprites sit at the depth of their own layer, as on the DS.
 - No more thin black lines between tiles that move apart, in GBA and DS games.
-- **3D Depth**, for DS games under **Layer Depth**: 0 to 100%. Lower it if 2D text floats above the world, as in Dragon Quest IX.
+- **3D Depth**, for DS games under **Layer Depth**: 0 to 100%. Sets the stereoscopic 3D of 3D DS games on its own, without raising **Layer Depth**.
 
-### Azahar's Window
+### Flat Window
 
-- A **2D** / **SBS** / **SBS Full** button next to **VR** switches side-by-side 3D. DS, GBA and Game Boy games show their **Layer Depth** in it, which turns on if it was off.
+- **2D**, **SBS** and **SBS Full** are available next to the **VR** switch.
+- 3DS games show their 3D in SBS mode, and DS and GBA games now show their **Layer Depth** too.
 
-### In-Game Menu
+### VR Menu
 
-- **Menu Pauses Game**, in **Settings** > **General**: turn it off and the game keeps running under the menu, so you see changes as you make them.
-- Steam Frame: while the menu is open, point at it and hold a grip to move it, or grip a screen to move the screens as in a game.
+- Movable VR menu on the Steam Frame: hold a grip on the menu to move it, or on a screen to move the screens.
+- **Menu Pauses Game** can be turned off, in **Settings** > **General**, for live updates while the menu is open.
 
 ## 1.4.1 (November 2026)
 
