@@ -99,6 +99,10 @@ public:
     XrPosef Pose() const {
         return pose;
     }
+    /// XR thread: AzaharVR menugrab: moved by a grip (VrUi::MoveMenuByGrip).
+    void Move(const XrPosef& at) {
+        pose = at;
+    }
     float Width() const {
         return width_m;
     }

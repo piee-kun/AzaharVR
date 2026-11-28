@@ -831,7 +831,7 @@ TEST_CASE("Core rows: Layer Depth", "[frame_xr][tabmenu]") {
     ds.layer_depth = true;
     CHECK(SectionShown(SettingsSection::Graphics, Game(ds)));
     CHECK(LabelFor(Id::LayerDepth) == "Layer Depth");
-    CHECK(ExplainFor(Id::LayerDepth).empty());
+    CHECK(ExplainFor(Id::LayerDepth).starts_with("Gives DS, GBA and Game Boy games depth"));
     CHECK(PerGameSetting(Id::LayerDepth));
     const SliderRange range = SliderFor(Id::LayerDepth);
     CHECK(range.min == 0.0f);

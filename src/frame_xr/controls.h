@@ -382,6 +382,13 @@ private:
     };
     Hold menu_hold;
     Hold view_hold;
+    /// AzaharVR menugrab: the Frame's grip moves the in-game menu it points at (MoveMenuByGrip):
+    /// the hand that holds it (-1: none), where the menu is in that hand's space, and the grips
+    /// as they were (a grip held as the menu opens grabs nothing until let go).
+    int menu_grab_hand = -1;
+    Input::Vec3f menu_grab_local{};
+    std::array<bool, 2> menu_grip_was{true, true};
+    void MoveMenuByGrip(const Input::InputFrame& in);
     struct Swallow {
         bool a, b, x, y, menu, view, trigger[2], grip[2], bumper[2];
     };
