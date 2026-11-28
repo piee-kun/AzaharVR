@@ -37,7 +37,8 @@ namespace {
 // is an opacity in thousandths (Bottom Screen Opacity): written as alpha, the colour premultiplied.
 // AzaharVR passthrough: `reverse_interlaced` (unused here otherwise) is See-Through Sky's code
 // (vr_see_through.h PresentCode): 1, the mask (binding 1, sky_masks[screen]) is the alpha, the
-// colour premultiplied; 2 + key, the key colour where the mask is 0, opaque.
+// colour premultiplied; 2 + key, the key colour where the mask is 0, opaque. Plus 8
+// (kFromPictureAlpha): the mask is the picture's own alpha, its colour premultiplied.
 constexpr std::string_view XR_PRESENT_FRAG = R"(
 #version 450 core
 #extension GL_ARB_separate_shader_objects : enable
@@ -78,16 +79,24 @@ vec3 ToSrgb(vec3 c) {
 }
 
 void main() {
-    vec3 c = GetScreen(screen_id_l).rgb;
+    const vec4 picture = GetScreen(screen_id_l);
+    vec3 c = picture.rgb;
     const int dim = layer % 1000;
     const int opacity = layer / 1000; // AzaharFrame kiu131: 1 to 999 thousandths; 0 opaque
     const bool dimmed = dim > 0;
     float a = opacity > 0 ? float(opacity) * 0.001 : 1.0;
     // AzaharVR passthrough: See-Through Sky
-    const int see_through = reverse_interlaced;
+    const bool from_picture = reverse_interlaced >= 8;
+    const int see_through = from_picture ? reverse_interlaced - 8 : reverse_interlaced;
     if (see_through > 0) {
-        const float m = screen_id_l == 0 ? texture(sky_masks[0], frag_tex_coord).r
-                                         : texture(sky_masks[1], frag_tex_coord).r;
+        float m;
+        if (from_picture) {
+            m = picture.a;
+            c = m > 0.0 ? c / m : vec3(0.0);
+        } else {
+            m = screen_id_l == 0 ? texture(sky_masks[0], frag_tex_coord).r
+                                 : texture(sky_masks[1], frag_tex_coord).r;
+        }
         if (see_through == 1) {
             a *= m;
         } else {

@@ -33,6 +33,7 @@
 #include "video_core/renderer_vulkan/vk_shader_util.h"
 #include "video_core/renderer_vulkan/vk_stream_buffer.h"
 #include "video_core/renderer_vulkan/vk_xr_target.h"
+#include "video_core/vr_see_through.h" // AzaharVR passthrough
 #include "video_core/vulkan_hooks.h"
 #include "video_core/xr_screen_cover.h"
 
@@ -491,7 +492,9 @@ struct AltXrRenderer::Impl {
 
     /// `see_through`: with the picture's own alpha (RGBA), else opaque.
     bool UploadImage(ScreenTexture& tex, const AltScreenImage& img, bool see_through = false) {
-        if (!EnsureTexture(tex, img.width, img.height, see_through ? 1 : TextureScale(tex))) {
+        // AzaharVR passthrough: a keyed picture is not filtered (its alpha would be lost)
+        if (!EnsureTexture(tex, img.width, img.height,
+                           see_through || img.keyed ? 1 : TextureScale(tex))) {
             return false;
         }
         const u32 byte_size = img.width * img.height * sizeof(u32);
@@ -515,6 +518,10 @@ struct AltXrRenderer::Impl {
                 }
             } else if (see_through) {
                 std::memcpy(row, src, img.width * sizeof(u32));
+            } else if (img.keyed) { // AzaharVR passthrough: premultiplied, no fringe
+                for (u32 x = 0; x < img.width; ++x) {
+                    row[x] = (src[x] & 0xFF000000u) != 0 ? src[x] | 0xFF000000u : 0u;
+                }
             } else {
                 for (u32 x = 0; x < img.width; ++x) {
                     row[x] = src[x] | 0xFF000000u;
@@ -686,7 +693,8 @@ struct AltXrRenderer::Impl {
 
     /// The packed right eye's follows the left one's in the same render pass.
     void DrawQuad(const XrPresentTarget::Target& target, vk::DescriptorSet present_set,
-                  vk::Pipeline pipe, u32 screen_id, u32 src_w, u32 src_h, int layer_flags) {
+                  vk::Pipeline pipe, u32 screen_id, u32 src_w, u32 src_h, int layer_flags,
+                  int see_through = 0) {
         const float w = static_cast<float>(target.width);
         const float h = static_cast<float>(target.height);
         const auto vertices = AltScreenQuad(0.0f, 0.0f, w, h, true);
@@ -706,6 +714,7 @@ struct AltXrRenderer::Impl {
         info.screen_id_l = static_cast<int>(screen_id);
         info.screen_id_r = static_cast<int>(screen_id);
         info.layer = layer_flags;
+        info.reverse_interlaced = see_through; // AzaharVR passthrough (vr_see_through.h)
 
         const vk::RenderPass rp = xr_target->RenderPass();
         const vk::PipelineLayout layout = *present_pipeline_layout;
@@ -1115,11 +1124,21 @@ bool AltXrRenderer::Present(const AltScreenImage& whole, const AltScreenImage& w
         return false;
     }
 
+    // AzaharVR passthrough: See-Through Sky: the eyes' pictures' alpha is the mask
+    const int see_through =
+        primary.keyed && primary.image == 0 && !has_overlay
+            ? VideoCore::SeeThrough::PresentCode(
+                  VideoCore::SeeThrough::CurrentMode(),
+                  VideoCore::SeeThrough::g_key_color.load(std::memory_order_relaxed))
+            : 0;
+    const int see_through_code =
+        see_through > 0 ? see_through + VideoCore::SeeThrough::kFromPictureAlpha : 0;
     impl->DrawQuad(targets[static_cast<std::size_t>(VideoCore::XrScreen::TopLeft)], present_set,
-                   top, 0, primary.width, primary.height, 0);
+                   top, 0, primary.width, primary.height, 0, see_through_code);
     const auto& right_target = targets[static_cast<std::size_t>(VideoCore::XrScreen::TopRight)];
     if (stereo) {
-        impl->DrawQuad(right_target, right_set, top, 0, primary.width, primary.height, 0);
+        impl->DrawQuad(right_target, right_set, top, 0, primary.width, primary.height, 0,
+                       primary_right.keyed ? see_through_code : 0);
     } else {
         impl->ClearTarget(right_target);
     }

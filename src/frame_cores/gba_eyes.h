@@ -44,6 +44,9 @@ public:
     DriverPicture Picture(Common::LayerDepth::Eye eye) const;
     /// The game's, as its renderer drew it: without what a driver painted on it since.
     DriverPicture GamePicture() const;
+    /// AzaharVR passthrough: See-Through Sky: the eyes' pictures have alpha 0 on their backmost
+    /// layer (the backdrop, and the farthest backgrounds where nearer ones are there too).
+    bool Keyed() const;
     /// FrameOutput::layer_shift for the two.
     float EdgeShift() const;
 

@@ -95,6 +95,10 @@ constexpr int PresentCode(Mode mode, int key_color) {
     }
 }
 
+/// Added to the code where the mask is the picture's own alpha (premultiplied: DS, GBA and Game Boy
+/// Layer Depth's backmost layer, alt_xr_renderer.cpp) instead of the depth mask.
+inline constexpr int kFromPictureAlpha = 8;
+
 /// Published by the XR thread, read by the renderer.
 inline std::atomic<int> g_mode{static_cast<int>(Mode::Off)};
 inline std::atomic<int> g_key_color{0};

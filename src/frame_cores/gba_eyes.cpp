@@ -27,6 +27,8 @@ extern "C" {
 #include <mgba/internal/gba/renderers/video-software.h>
 }
 
+#include "video_core/vr_see_through.h" // AzaharVR passthrough
+
 namespace FrameCores {
 namespace {
 
@@ -94,6 +96,9 @@ struct EyeRenderer {
     GBAVideoSoftwareRenderer own{};
     std::array<uint32_t, kWidth * kHeight> pixels{}; ///< XBGR8888
     std::array<uint32_t, kWidth> within{};           ///< DrawWithin's line
+    /// AzaharVR passthrough: See-Through Sky: the pixels of the backmost layer (1), for EndFrame.
+    std::array<uint8_t, kWidth * kHeight> keyed{};
+    int32_t key_priority = -1; ///< the line's backgrounds keyed with the backdrop; -1 none
     std::array<int32_t, kPriorities> shifts{};
     bool ends = false;    ///< the layers end in it, as in the game's own picture
     bool at_left = false; ///< where; else at the right
@@ -129,8 +134,40 @@ struct EyeRenderer {
         }
         own.objOffsetX = static_cast<int16_t>(shifts[kObjPriority]);
         const Backgrounds before = std::to_array(own.bg);
+        key_priority = BackmostPriority(before);
         SoftwareLine()(&own.d, y);
+        Key(y, 0, static_cast<int32_t>(kWidth));
         EndLayers(game, before, y);
+    }
+
+    /// AzaharVR passthrough: the priority of the line's farthest backgrounds, when backgrounds at a
+    /// nearer one are there too (a game with one layer of backgrounds keeps it); else -1.
+    int32_t BackmostPriority(const Backgrounds& bgs) const {
+        int32_t farthest = -1;
+        int32_t nearest = static_cast<int32_t>(kPriorities);
+        for (std::size_t i = 0; i < bgs.size(); ++i) {
+            if ((kModeBackgrounds[own.dispcnt & 7u] >> i & 1u) != 0 &&
+                bgs[i].enabled == kShown && !own.d.disableBG[i]) {
+                const auto priority = static_cast<int32_t>(bgs[i].priority);
+                farthest = std::max(farthest, priority);
+                nearest = std::min(nearest, priority);
+            }
+        }
+        return farthest > nearest ? farthest : -1;
+    }
+
+    /// AzaharVR passthrough: which pixels of the line just drawn are its backmost layer: the
+    /// backdrop (nothing drawn) or a background at key_priority on top.
+    void Key(int y, int32_t from, int32_t to) {
+        uint8_t* const line = keyed.data() + static_cast<std::size_t>(y) * kWidth;
+        for (int32_t x = from; x < to; ++x) {
+            const uint32_t v = own.row[x];
+            const bool backdrop = (v & FLAG_UNWRITTEN) == FLAG_UNWRITTEN;
+            const bool farthest =
+                key_priority >= 0 && (v & FLAG_IS_BACKGROUND) != 0 &&
+                static_cast<int32_t>((v & FLAG_PRIORITY) >> OFFSET_PRIORITY) == key_priority;
+            line[x] = backdrop || farthest ? 1 : 0;
+        }
     }
 
     /// The columns each of a line's layers leaves at its edge (0: the layer is not there).
@@ -206,6 +243,7 @@ struct EyeRenderer {
             const bool beyond = no_backdrop && (own.row[x] & FLAG_UNWRITTEN) == FLAG_UNWRITTEN;
             line[x] = beyond ? Common::LayerDepth::kBeyond : within[x];
         }
+        Key(y, from, to); // AzaharVR passthrough: nothing beyond is keyed too
     }
 };
 
@@ -293,6 +331,7 @@ struct GbaEyes::Impl {
         }
         for (EyeRenderer& eye : eyes) {
             eye.pixels = game_pixels;
+            eye.keyed.fill(0);
         }
         redraw.set();
     }
@@ -374,11 +413,18 @@ void GbaEyes::EndFrame() {
         return;
     }
     impl->drawing = false;
+    // AzaharVR passthrough: See-Through Sky: the backmost layer's alpha is 0 (its colour kept).
+    const bool keyed = Keyed();
     for (EyeRenderer& eye : impl->eyes) {
-        for (uint32_t& pixel : eye.pixels) {
-            pixel |= kOpaque;
+        for (std::size_t i = 0; i < eye.pixels.size(); ++i) {
+            eye.pixels[i] = keyed && eye.keyed[i] ? eye.pixels[i] & ~kOpaque
+                                                  : eye.pixels[i] | kOpaque;
         }
     }
+}
+
+bool GbaEyes::Keyed() const {
+    return impl->on && VideoCore::SeeThrough::CurrentMode() != VideoCore::SeeThrough::Mode::Off;
 }
 
 DriverPicture GbaEyes::Picture(Eye eye) const {

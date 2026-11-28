@@ -64,7 +64,7 @@ public:
     /// Primary Screen shows `game`, the game's own picture, and nothing of the driver's on it. Else
     /// the right eye gets what the left has. Without `right`, none.
     static void SetEyes(const DriverPicture& left, const DriverPicture& right,
-                        const DriverPicture& game, float shift, FrameOutput& out);
+                        const DriverPicture& game, float shift, FrameOutput& out, bool keyed = false);
 
     /// Calls of RunFrame that did not step exactly once, or in a held frame did (a step outside
     /// RunFrame is one too).

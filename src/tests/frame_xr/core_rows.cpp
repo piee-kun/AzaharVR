@@ -31,6 +31,7 @@ const std::set<Id> kOthersOnly{
 /// Every console's.
 const std::set<Id> kCommon{
     Id::CoreHeader,       Id::ImportSave,         Id::ScreenCurve,   Id::Background,
+    Id::SeeThroughSky, // AzaharVR passthrough: 3DS Immersive; else under Layer Depth
     Id::WindowScale,      Id::FaceButtons,        Id::ShowControllers,
     Id::ControllersInFront, Id::FastForwardSpeed, Id::FastForwardAudio,
     Id::MoreSettings,     Id::SwitchToFlat,       Id::HelpHeader,    Id::ReportProblem,

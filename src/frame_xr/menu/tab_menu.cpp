@@ -595,6 +595,14 @@ std::vector<Row> AllRowsFor(Tab tab, const MenuModel& m, SettingsSection section
                 rows.push_back(row(Id::DepthOn, RowKind::Segmented, std::clamp(m.depth_on, 0, 2)));
                 rows.push_back(row(Id::DepthFollows, RowKind::Segmented, m.depth_by_slot ? 1 : 0));
                 rows.push_back(row(Id::InvertDepth, RowKind::Switch, 0, m.invert_depth));
+                // AzaharVR passthrough: DS, GBA and Game Boy games: the backmost layer
+                if (!Is3ds(m.core)) {
+                    Row sky = row(Id::SeeThroughSky, RowKind::Switch, 0, m.see_through_sky);
+                    if (sky.lock == Lock::None) {
+                        sky.lock = SeeThroughSkyLock(m.passthrough_ok, m.background);
+                    }
+                    rows.push_back(sky);
+                }
             }
             // AzaharFrame fixa: Motion Clarity in the Off and Wide modes (vr_motion_clarity_normal),
             // never locked: in the Full modes it does nothing (Immersive has their own row).
@@ -675,7 +683,7 @@ std::vector<Row> AllRowsFor(Tab tab, const MenuModel& m, SettingsSection section
         rows.push_back(full(row(Id::MatchCamera, RowKind::Segmented, m.match_camera)));
         // AzaharVR passthrough: See-Through Sky, in every mode; greyed while the Background is
         // Black (or Passthrough where the runtime does not offer it: black too).
-        {
+        if (Is3ds(m.core)) {
             Row sky = row(Id::SeeThroughSky, RowKind::Switch, 0, m.see_through_sky);
             if (sky.lock == Lock::None) {
                 sky.lock = SeeThroughSkyLock(m.passthrough_ok, m.background);
