@@ -513,7 +513,12 @@ std::vector<Row> AllRowsFor(Tab tab, const MenuModel& m, SettingsSection section
         // AzaharFrame autosave: in three sections (owner decision, round 2). General: the
         // settings that are the same in every game, and the list's end.
         if (section == SettingsSection::General) {
-            rows.push_back(row(Id::Background, RowKind::Segmented, m.background));
+            rows.push_back(row(Id::Background, RowKind::Segmented,
+                               BackgroundIndex(m.passthrough_ok, m.background)));
+            // AzaharVR passthrough: Key Color drops down under it while it is Chroma Key.
+            if (m.background == 2) {
+                rows.push_back(row(Id::KeyColor, RowKind::Segmented, std::clamp(m.key_color, 0, 2)));
+            }
             rows.push_back(row(Id::WindowScale, RowKind::Segmented, m.window_scale));
             rows.push_back(row(Id::FastForwardSpeed, RowKind::Segmented, m.fast_forward_speed));
             // AzaharFrame kiu2: a menu button, as Normal Speed (Experimental) does not fit a
@@ -668,6 +673,15 @@ std::vector<Row> AllRowsFor(Tab tab, const MenuModel& m, SettingsSection section
         rows.push_back(fov);
         // AzaharFrame depth, fovonce: Off | Set Once | Always
         rows.push_back(full(row(Id::MatchCamera, RowKind::Segmented, m.match_camera)));
+        // AzaharVR passthrough: See-Through Sky, in every mode; greyed while the Background is
+        // Black (or Passthrough where the runtime does not offer it: black too).
+        {
+            Row sky = row(Id::SeeThroughSky, RowKind::Switch, 0, m.see_through_sky);
+            if (sky.lock == Lock::None) {
+                sky.lock = SeeThroughSkyLock(m.passthrough_ok, m.background);
+            }
+            rows.push_back(sky);
+        }
         rows.push_back(row(Id::ExperimentalHeader, RowKind::Header));
         // AzaharFrame projdef: how the Primary screen is drawn in the Full modes, never locked;
         // while Motion Clarity is on here it takes the panel in the Full modes, and the row says
@@ -868,6 +882,7 @@ SettingsSection SectionOf(Id id) {
     case Id::KiuOverShoulder:
     case Id::KiuPitOpacity: // AzaharFrame kiu133
     case Id::KiuSnapTurn:
+    case Id::SeeThroughSky: // AzaharVR passthrough
         return SettingsSection::Immersive;
     case Id::CoreHeader: // AzaharVR
     case Id::GbaSolarLevel:
@@ -888,6 +903,7 @@ SettingsSection SectionOf(Id id) {
 
 bool PerGameSetting(Id id) {
     switch (id) {
+    case Id::SeeThroughSky: // AzaharVR passthrough
     case Id::HideBottomScreen:
     case Id::ScreenLayout:
     case Id::ScreenCurve: // AzaharVR: per game too
@@ -1271,7 +1287,8 @@ const std::vector<std::string>& OptionsFor(Id id) {
     static const std::vector<std::string> kScope{"Global", "Per-Game"};
     static const std::vector<std::string> kSections{"General", "Graphics", "Immersive", // autosave
                                                     LabelFor(Id::CoreHeader)};
-    static const std::vector<std::string> kBackground{"Black", "Passthrough"};
+    static const std::vector<std::string> kBackground{"Black", "Passthrough", "Chroma Key"};
+    static const std::vector<std::string> kKeyColor{"Green", "Blue", "Magenta"}; // AzaharVR
     // AzaharFrame ctrlfront: vr_controllers_in_front's values in order, worded as Detach
     // Screens (kMove) with Primary added
     static const std::vector<std::string> kControllersInFront{"Off", "Primary", "Secondary", "Both"};
@@ -1344,6 +1361,8 @@ const std::vector<std::string>& OptionsFor(Id id) {
         return kSections;
     case Id::Background:
         return kBackground;
+    case Id::KeyColor: // AzaharVR passthrough
+        return kKeyColor;
     case Id::ControllersInFront: // AzaharFrame ctrlfront
         return kControllersInFront;
     case Id::FaceButtons:
@@ -1535,6 +1554,32 @@ int SecondScreenValue(const CoreCaps& core, int index) {
     return has[static_cast<std::size_t>(std::clamp(index, 0, static_cast<int>(has.size()) - 1))];
 }
 
+// AzaharVR passthrough
+std::vector<std::string> BackgroundOptions(bool passthrough_ok) {
+    std::vector<std::string> out = OptionsFor(Id::Background);
+    if (!passthrough_ok) {
+        out.erase(out.begin() + 1);
+    }
+    return out;
+}
+
+int BackgroundValue(bool passthrough_ok, int index) {
+    const int most = passthrough_ok ? 2 : 1;
+    const int i = std::clamp(index, 0, most);
+    return !passthrough_ok && i == 1 ? 2 : i;
+}
+
+Lock SeeThroughSkyLock(bool passthrough_ok, int background) {
+    return BackgroundIndex(passthrough_ok, background) == 0 ? Lock::BackgroundBlack : Lock::None;
+}
+
+int BackgroundIndex(bool passthrough_ok, int value) {
+    if (value == 2) {
+        return passthrough_ok ? 2 : 1;
+    }
+    return value == 1 && passthrough_ok ? 1 : 0;
+}
+
 int SecondScreenIndex(const CoreCaps& core, int value) {
     const auto has = SecondScreenHas(core);
     const auto exact = std::find(has.begin(), has.end(), value);
@@ -1626,6 +1671,10 @@ std::string LabelFor(Id id) {
         return "Stats Position";
     case Id::Background:
         return "Background";
+    case Id::KeyColor: // AzaharVR passthrough
+        return "Key Color";
+    case Id::SeeThroughSky:
+        return "See-Through Sky";
     case Id::FaceButtons:
         return "Face Buttons";
     case Id::ControllerType: // AzaharVR pchelp
@@ -2112,6 +2161,11 @@ std::string ExplainFor(Id id) {
         return "Where the stats show: in front of you, or on your left wrist.";
     case Id::Background:
         return "What shows behind the screens.";
+    case Id::KeyColor: // AzaharVR passthrough
+        return "The colour Virtual Desktop or OBS removes to show your room.";
+    case Id::SeeThroughSky:
+        return "Shows the Background where the game draws only its sky, so its world sits in "
+               "your room.";
     case Id::FaceButtons:
         return "How A, B, X and Y map to the 3DS.";
     case Id::ControllerType: // AzaharVR pchelp
@@ -2390,6 +2444,8 @@ std::string ExplainLock(Lock lock) {
         return "Internal Resolution is already 1x, the lowest.";
     case Lock::InPassthrough: // AzaharFrame vis
         return "Off while the Background is Passthrough.";
+    case Lock::BackgroundBlack: // AzaharVR passthrough
+        return "Choose Passthrough or Chroma Key for the Background.";
     case Lock::AutosaveOff: // AzaharFrame autosave
         return "Turn on Autosave to change it.";
     case Lock::EditingOff:
@@ -4131,8 +4187,10 @@ float TabMenu::DrawRowItems(Kit& kit, const MenuModel& model, const MenuView& vi
         case RowKind::Segmented: {
             const std::vector<std::string> own_opts =
                 r.id == Id::SecondScreen ? SecondScreenOptions(model.core)
-                                         : std::vector<std::string>();
-            const auto& opts = r.id == Id::SecondScreen ? own_opts
+                : r.id == Id::Background // AzaharVR passthrough
+                    ? BackgroundOptions(model.passthrough_ok)
+                    : std::vector<std::string>();
+            const auto& opts = r.id == Id::SecondScreen || r.id == Id::Background ? own_opts
                                : r.id == Id::DepthOn    ? DepthOnOptions(model.depth_by_slot)
                                                         : OptionsFor(r.id);
             const float w = kit.SegmentedWidth(opts, ctl.x1 - own_x0);

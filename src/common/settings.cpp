@@ -295,6 +295,7 @@ void RestoreGlobalState(bool is_powered_on) {
     values.vr_immersive_depth.SetGlobal(true);   // AzaharFrame natural
     values.vr_immersive_world_scale.SetGlobal(true);
     values.vr_immersive_follow_screen.SetGlobal(true);
+    values.vr_see_through_sky.SetGlobal(true); // AzaharVR passthrough
     values.vr_motion_clarity_immersive.SetGlobal(true); // AzaharFrame projdef
     values.vr_motion_clarity_normal.SetGlobal(true);    // AzaharFrame fixa
     values.vr_motion_clarity_match_bottom.SetGlobal(true); // AzaharFrame fixa
@@ -328,6 +329,7 @@ void RestoreGlobalState(bool is_powered_on) {
     values.vr_controller_type.SetGlobal(true); // AzaharVR pchelp
     values.vr_motion_controls.SetGlobal(true); // AzaharFrame
     values.vr_background.SetGlobal(true);      // AzaharFrame
+    values.vr_chroma_key_color.SetGlobal(true); // AzaharVR passthrough
     values.vr_show_controllers.SetGlobal(true); // AzaharFrame vrvis
     values.vr_show_stats.SetGlobal(true);       // AzaharFrame vrvis
     values.vr_controllers_in_front.SetGlobal(true); // AzaharFrame ctrlfront

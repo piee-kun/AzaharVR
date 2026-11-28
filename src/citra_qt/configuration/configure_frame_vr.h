@@ -56,6 +56,8 @@ private:
     QComboBox* face_combo;
     QWidget* background_row;
     QComboBox* background_combo;
+    QWidget* key_color_row;      // AzaharVR passthrough
+    QComboBox* key_color_combo;
     QWidget* window_scale_row; ///< global only
     QComboBox* window_scale_combo;
     QWidget* curve_row; ///< AzaharFrame curve; AzaharVR: per game too

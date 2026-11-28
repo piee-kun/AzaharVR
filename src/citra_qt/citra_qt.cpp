@@ -6134,6 +6134,12 @@ void GMainWindow::FrameMenuRequest(const FrameXr::MenuRequest& r) {
     case S::Background:
         set(v.vr_background, u);
         break;
+    case S::KeyColor: // AzaharVR passthrough
+        set(v.vr_chroma_key_color, u);
+        break;
+    case S::SeeThroughSky: // AzaharVR passthrough
+        set(v.vr_see_through_sky, r.value != 0);
+        break;
     case S::FaceButtons:
         set(v.vr_face_buttons, u);
         break;

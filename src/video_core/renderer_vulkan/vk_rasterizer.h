@@ -82,6 +82,10 @@ public:
     const std::vector<VideoCore::KiuPowers::Sprite>& KiuPowersSprites() const {
         return powers_sprites;
     }
+    /// AzaharVR passthrough: See-Through Sky's masks (vk_sky_mask.h)
+    SkyMask& GetSkyMask() {
+        return runtime.GetSkyMask();
+    }
     template <typename F>
     void KiuPowersTextures(F&& each) {
         if (!KiuPowersFresh()) {

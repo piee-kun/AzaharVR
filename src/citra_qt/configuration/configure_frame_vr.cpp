@@ -170,16 +170,30 @@ ConfigureFrameVr::ConfigureFrameVr(QWidget* parent, u64 title_id) : QGroupBox(pa
         layout->addWidget(controller_type_row);
     }
 
-    // Global only. Values 0..1 are Settings::values.vr_background (frame_xr/hud.h).
+    // Global only. Values 0..2 are Settings::values.vr_background (frame_xr/hud.h).
     background_combo = new QComboBox(this);
     background_combo->addItem(tr("Black"));
     background_combo->addItem(tr("Passthrough"));
+    background_combo->addItem(tr("Chroma Key")); // AzaharVR passthrough
     background_row = MakeRow(
         this, QStringLiteral("frame_vr_background_row"), tr("Background"),
         tr("What shows behind the screens. Passthrough shows the room, if SteamVR offers it. "
            "The in-game menu has a button for it too."),
         {background_combo});
     layout->addWidget(background_row);
+    // AzaharVR passthrough: Key Color (global only, vr_chroma_key_color), while Chroma Key.
+    key_color_combo = new QComboBox(this);
+    key_color_combo->addItem(tr("Green"));
+    key_color_combo->addItem(tr("Blue"));
+    key_color_combo->addItem(tr("Magenta"));
+    key_color_row = MakeRow(this, QStringLiteral("frame_vr_key_color_row"), tr("Key Color"),
+                            tr("The colour Virtual Desktop or OBS removes to show your room."),
+                            {key_color_combo});
+    layout->addWidget(key_color_row);
+    connect(background_combo, qOverload<int>(&QComboBox::currentIndexChanged), this, [this] {
+        key_color_row->setVisible(Settings::IsConfiguringGlobal() &&
+                                  background_combo->currentIndex() == 2);
+    });
 
     // Global only. The items are 100, 150 and 200 % of Settings::values.vr_window_scale; another
     // value in the file shows as the nearest one (citra_qt/frame_mirror.cpp).
@@ -569,6 +583,8 @@ void ConfigureFrameVr::SetupPerGameUI() {
     }
     window_scale_row->setVisible(Settings::IsConfiguringGlobal());
     background_row->setVisible(Settings::IsConfiguringGlobal());
+    key_color_row->setVisible(Settings::IsConfiguringGlobal() &&
+                              background_combo->currentIndex() == 2); // AzaharVR passthrough
     offset_row->setVisible(Settings::IsConfiguringGlobal()); // AzaharFrame vrsize
     show_controllers_check->setVisible(Settings::IsConfiguringGlobal()); // AzaharFrame vrvis
     controllers_in_front_row->setVisible(Settings::IsConfiguringGlobal()); // AzaharFrame ctrlfront
@@ -770,7 +786,9 @@ void ConfigureFrameVr::SetConfiguration() {
         motion_combo->setCurrentIndex( // AzaharFrame kiu: the global value, not a game's
             static_cast<int>(Settings::values.vr_motion_controls.GetValue(true)));
         background_combo->setCurrentIndex(
-            static_cast<int>(Settings::values.vr_background.GetValue()));
+            static_cast<int>(std::min<u32>(Settings::values.vr_background.GetValue(), 2)));
+        key_color_combo->setCurrentIndex(static_cast<int>( // AzaharVR passthrough
+            std::min<u32>(Settings::values.vr_chroma_key_color.GetValue(), 2)));
         show_controllers_check->setChecked(Settings::values.vr_show_controllers.GetValue());
         controllers_in_front_combo->setCurrentIndex(static_cast<int>(
             std::min<u32>(Settings::values.vr_controllers_in_front.GetValue(), 3))); // ctrlfront
@@ -977,6 +995,8 @@ void ConfigureFrameVr::ApplyConfiguration() {
         }
         Settings::values.vr_background.SetValue(
             static_cast<u32>(background_combo->currentIndex()));
+        Settings::values.vr_chroma_key_color.SetValue( // AzaharVR passthrough
+            static_cast<u32>(std::max(key_color_combo->currentIndex(), 0)));
         Settings::values.vr_show_controllers.SetValue(show_controllers_check->isChecked());
         Settings::values.vr_controllers_in_front.SetValue(
             static_cast<u32>(controllers_in_front_combo->currentIndex())); // AzaharFrame ctrlfront

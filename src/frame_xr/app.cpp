@@ -63,6 +63,7 @@
 #include "video_core/kiu_talk.h" // AzaharFrame kiutalk
 #include "video_core/vr_content_repeat.h" // AzaharFrame bfikit
 #include "video_core/vr_dynamic_resolution.h" // AzaharFrame menuux
+#include "video_core/vr_see_through.h"         // AzaharVR passthrough
 #include "video_core/xr_screen_cover.h"
 #include "input_common/main.h" // AzaharFrame flat: SDL pump count
 
@@ -1290,6 +1291,15 @@ void Runtime::FrameLoop() {
         PowerLayers::In powers_in; // AzaharFrame kiupowers
         const bool proj_mode = want_proj && ui && fs.shouldRender; // AzaharFrame projdef
         g_top_projected.store(proj_mode, std::memory_order_relaxed);
+        // AzaharVR passthrough: See-Through Sky's mode, for the renderer's next pictures and for
+        // the top screen's layers here (video_core/vr_see_through.h).
+        namespace ST = VideoCore::SeeThrough;
+        const ST::Mode see_through =
+            ST::ModeFor(Settings::values.vr_see_through_sky.GetValue(),
+                        Settings::values.vr_background.GetValue(), hud.PassthroughActive(*this));
+        ST::g_mode.store(static_cast<int>(see_through), std::memory_order_relaxed);
+        ST::g_key_color.store(static_cast<int>(Settings::values.vr_chroma_key_color.GetValue()),
+                              std::memory_order_relaxed);
         const bool proj_also_quads = // AzaharFrame projscreen: a mock check only
             proj_mode && TestSwitches::OnFrom(Common::FrameTestSwitches::Value(Vis::kProjAlsoQuadsSwitch));
         if (fs.shouldRender && screens_state.Live()) {
@@ -1604,7 +1614,9 @@ void Runtime::FrameLoop() {
                 }
                 // AzaharFrame flash: the black backing, a layer of its own under the screen, the
                 // same pose, size, shape and eye, on every refresh while Motion Clarity is on.
-                if (top && top_layers.backing && !(to_proj && !proj_also_quads)) {
+                // AzaharVR passthrough: none under a see-through top screen (the room shows).
+                if (top && top_layers.backing && !(to_proj && !proj_also_quads) &&
+                    see_through != ST::Mode::Alpha) {
                     Quad b = backing;
                     b.pose = pose;
                     b.size = size;
@@ -1661,6 +1673,11 @@ void Runtime::FrameLoop() {
                 q.eye = eye;
                 // AzaharFrame kiu131: Bottom Screen Opacity: blended by the picture's alpha.
                 if (!top && (shown.bottom_alpha < 1.0f || talk.width != 0)) {
+                    q.flags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
+                }
+                // AzaharVR passthrough: See-Through Sky: the top screen's picture has the mask
+                // as its alpha, premultiplied.
+                if (top && see_through == ST::Mode::Alpha) {
                     q.flags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
                 }
                 if (to_proj) {
@@ -2058,6 +2075,16 @@ void Runtime::FrameLoop() {
         if (proj_mode && proj_layer.layer) { // AzaharFrame projscreen (projb: before the budget)
             models_layer = proj_layer.layer;
         }
+        // AzaharVR passthrough: "Background: Chroma Key": a key-coloured quad behind everything
+        // (Virtual Desktop or OBS removes that colour), the first layer.
+        Quad key_quad;
+        const bool key_shown =
+            fs.shouldRender &&
+            Settings::values.vr_background.GetValue() == ST::kBackgroundChromaKey &&
+            hud.KeyQuad(*this, static_cast<int>(Settings::values.vr_chroma_key_color.GetValue()),
+                        key_quad);
+        const XrCompositionLayerQuad key_layer =
+            key_shown ? MakeQuad(view_space, key_quad) : XrCompositionLayerQuad{};
         if (fs.shouldRender) {
             // AzaharFrame flash: the slots in their fixed order, absent quads collapsed in place
             // (their own swapchain and rect, size ~0: the compositor draws nothing of them). The
@@ -2065,8 +2092,8 @@ void Runtime::FrameLoop() {
             // screens and the one projection layer.
             const std::size_t projection = models_layer || passthrough ? 1 : 0;
             const std::size_t limit = ui ? ui->MaxLayers() : 64;
-            const std::size_t room =
-                limit > screen_layers + projection ? limit - screen_layers - projection : 0;
+            const std::size_t taken = screen_layers + projection + (key_shown ? 1 : 0);
+            const std::size_t room = limit > taken ? limit - taken : 0;
             layer_slots.End(room, slot_out, [](SlotQuad& s) {
                 s.quad.size = {s.quad.size.width * LayerSlots::kCollapse,
                                s.quad.size.height * LayerSlots::kCollapse};
@@ -2095,6 +2122,10 @@ void Runtime::FrameLoop() {
                         : nullptr,
             models_layer, models_at, quad_layers.size(),
             [&](std::size_t i) { return quad_layers[i].Header(); });
+        if (key_shown) { // AzaharVR passthrough: under every other layer
+            layer_ptrs.insert(layer_ptrs.begin(),
+                              reinterpret_cast<const XrCompositionLayerBaseHeader*>(&key_layer));
+        }
         if (ui && layer_ptrs.size() > ui->MaxLayers()) {
             // Never more than the runtime takes: xrEndFrame would drop the whole frame.
             static int said = 0;

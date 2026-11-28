@@ -16,6 +16,7 @@ add_executable(frame_xr_picker_tests
     hud_spacing_menu.cpp # AzaharFrame hudmove
     core_rows.cpp # AzaharVR: each console's rows
     games_tab.cpp # AzaharVR: the Games tab
+    passthrough_menu.cpp # AzaharVR passthrough
 )
 target_link_libraries(frame_xr_picker_tests PRIVATE frame_xr_picker_core frame_xr_menu catch2)
 add_test(NAME frame_xr_picker_tests COMMAND frame_xr_picker_tests)

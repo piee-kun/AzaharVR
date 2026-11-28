@@ -54,6 +54,7 @@ struct ScreenInfo {
     TextureInfo texture;
     Common::Rectangle<f32> texcoords;
     vk::ImageView image_view;
+    vk::ImageView sky_mask; ///< AzaharVR passthrough: See-Through Sky's mask, or null
 };
 
 struct PresentUniformData {

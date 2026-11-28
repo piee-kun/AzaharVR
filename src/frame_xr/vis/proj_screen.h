@@ -234,7 +234,8 @@ const vec2 MARKS[15] = vec2[15](
     vec2(-0.5, -0.5), vec2(-0.25, -0.5), vec2(0.0, -0.5), vec2(0.25, -0.5), vec2(0.5, -0.5));
 
 // projdef: Catmull-Rom (B 0, C 0.5) at uv, through 5 bilinear taps.
-vec3 CatmullRom(vec2 uv, vec2 size) {
+// AzaharVR passthrough: with alpha (the picture is premultiplied: See-Through Sky).
+vec4 CatmullRom(vec2 uv, vec2 size) {
     vec2 pos = uv * size;
     vec2 tc = floor(pos - 0.5) + 0.5;
     vec2 f = pos - tc;
@@ -247,12 +248,13 @@ vec3 CatmullRom(vec2 uv, vec2 size) {
     vec2 t3 = (tc + 2.0) / size;
     vec2 t12 = (tc + w2 / w12) / size;
     float a = w12.x * w0.y, b = w0.x * w12.y, c = w12.x * w12.y, d = w3.x * w12.y, e = w12.x * w3.y;
-    vec3 sum = texture(u_picture, vec2(t12.x, t0.y)).rgb * a +
-               texture(u_picture, vec2(t0.x, t12.y)).rgb * b +
-               texture(u_picture, t12).rgb * c +
-               texture(u_picture, vec2(t3.x, t12.y)).rgb * d +
-               texture(u_picture, vec2(t12.x, t3.y)).rgb * e;
-    return clamp(sum / (a + b + c + d + e), 0.0, 1.0);
+    vec4 sum = texture(u_picture, vec2(t12.x, t0.y)) * a +
+               texture(u_picture, vec2(t0.x, t12.y)) * b +
+               texture(u_picture, t12) * c +
+               texture(u_picture, vec2(t3.x, t12.y)) * d +
+               texture(u_picture, vec2(t12.x, t3.y)) * e;
+    vec4 r = clamp(sum / (a + b + c + d + e), 0.0, 1.0);
+    return vec4(min(r.rgb, vec3(r.a)), r.a); // premultiplied: no colour over its alpha
 }
 
 void main() {
@@ -260,23 +262,24 @@ void main() {
     vec2 dx = dFdx(v_uv), dy = dFdy(v_uv);
     vec2 fx = dx * pc.tex.xy, fy = dy * pc.tex.xy;
     vec2 foot = vec2(length(vec2(fx.x, fy.x)), length(vec2(fx.y, fy.y)));
-    vec3 colour;
+    vec4 picture;
     if (pc.extra.y > 0.5 && max(foot.x, foot.y) <= 1.25) {
-        colour = CatmullRom(v_uv, pc.tex.xy); // projdef: ProjFilter::Sharp, kSharpFootprint
+        picture = CatmullRom(v_uv, pc.tex.xy); // projdef: ProjFilter::Sharp, kSharpFootprint
     } else {
         ivec2 n = ivec2(clamp(ceil(foot), vec2(1.0), vec2(4.0)));
-        vec3 sum = vec3(0.0);
+        vec4 sum = vec4(0.0);
         for (int j = 0; j < 4; j++) {
             if (j >= n.y) break;
             for (int i = 0; i < 4; i++) {
                 if (i >= n.x) break;
                 float ox = (float(i) + 0.5) / float(n.x) - 0.5;
                 float oy = (float(j) + 0.5) / float(n.y) - 0.5;
-                sum += texture(u_picture, v_uv + ox * dx + oy * dy).rgb;
+                sum += texture(u_picture, v_uv + ox * dx + oy * dy);
             }
         }
-        colour = sum / float(n.x * n.y);
+        picture = sum / float(n.x * n.y);
     }
+    vec3 colour = picture.rgb;
     // AzaharFrame kiuview: the edge fades to black over extra.z of the half width and height
     // (Kid Icarus first person, AZAHARFRAME_KIU_FP_EDGE).
     if (pc.extra.z > 0.0) {
@@ -298,7 +301,7 @@ void main() {
             }
         }
     }
-    fragColor = vec4(colour, 1.0);
+    fragColor = vec4(colour, picture.a); // AzaharVR passthrough: See-Through Sky's alpha
 }
 )";
 

@@ -90,6 +90,9 @@ public:
     u32 fill_size = 0;
     std::array<u8, 4> fill_data{};
     u64 modification_tick = 1;
+    /// AzaharVR passthrough: the depth this depth surface was last cleared to by a fill
+    /// (vr_see_through.h: See-Through Sky keys where the depth is still that).
+    float sky_clear_depth = 1.0f;
 };
 
 } // namespace VideoCore

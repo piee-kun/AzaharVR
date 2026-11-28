@@ -16,6 +16,7 @@
 #include "common/logging/log.h"
 #include "common/settings.h"
 #include "video_core/renderer_vulkan/renderer_vulkan.h"
+#include "video_core/vr_see_through.h" // AzaharVR passthrough
 #include "video_core/kiu_powers.h" // AzaharFrame kiupowers
 #include "video_core/vr_immersive.h" // AzaharFrame doubling
 #include "video_core/vulkan_hooks.h"
@@ -225,6 +226,19 @@ bool RendererVulkan::RenderToXr() {
         update_queue.AddImageSampler(present_set, 0, index, screen_infos[index].image_view,
                                      sampler);
     }
+    // AzaharVR passthrough: the top screens' See-Through Sky masks (1 where there is none).
+    namespace ST = VideoCore::SeeThrough;
+    const ST::Mode see_through = ST::CurrentMode();
+    const int key_color = ST::g_key_color.load(std::memory_order_relaxed);
+    {
+        const vk::ImageView opaque = rasterizer.GetSkyMask().Opaque();
+        for (u32 index = 0; index < 2; index++) {
+            const vk::ImageView mask = screen_infos[index].sky_mask;
+            update_queue.AddImageSampler(present_set, 1, index,
+                                         see_through != ST::Mode::Off && mask ? mask : opaque,
+                                         sampler);
+        }
+    }
     // AzaharFrame kiupowers: the sprites' textures (they may be uploaded here: outside the pass).
     xr_sprite_sets.clear();
     if (powers_strip && powers_alpha > 0.0f && !rasterizer.KiuPowersSprites().empty()) {
@@ -295,9 +309,15 @@ bool RendererVulkan::RenderToXr() {
         draw_info.layer =
             (dim < 1.0f ? std::clamp(static_cast<int>(dim * 1000.0f + 0.5f), 1, 999) : 0) +
             1000 * (alpha < 1.0f ? std::clamp(static_cast<int>(alpha * 1000.0f + 0.5f), 1, 999) : 0);
+        // AzaharVR passthrough: the top screen's See-Through Sky (vr_see_through.h PresentCode),
+        // in `reverse_interlaced` (unused by the XR present shader otherwise).
+        const int interlaced = draw_info.reverse_interlaced;
+        draw_info.reverse_interlaced =
+            screen_id < 2 ? ST::PresentCode(see_through, key_color) : 0;
         DrawSingleScreen(screen_id, 0.0f, 0.0f, static_cast<float>(target.width),
                          static_cast<float>(target.height),
                          Layout::DisplayOrientation::Landscape);
+        draw_info.reverse_interlaced = interlaced;
         if (powers_strip && screen_id == static_cast<u32>(VideoCore::XrScreen::Bottom)) {
             DrawKiuPowers(target.fb_width, target.fb_height, powers_alpha);
         }

@@ -1169,8 +1169,10 @@ std::string SettingsSummary() {
     s += fmt::format("{}: {}%\n", FrameXr::Immersive::Names::kImmersiveDepth,
                      v.vr_immersive_depth.GetValue());
     s += fmt::format("Window Scale: {}%\n", v.vr_window_scale.GetValue());
-    s += fmt::format("Background: {}\n",
-                     v.vr_background.GetValue() == 1 ? "Passthrough" : "Black");
+    s += fmt::format("Background: {}\n", v.vr_background.GetValue() == 2   ? "Chroma Key"
+                                         : v.vr_background.GetValue() == 1 ? "Passthrough"
+                                                                           : "Black");
+    s += fmt::format("See-Through Sky: {}\n", on(v.vr_see_through_sky.GetValue())); // AzaharVR
     s += fmt::format("Fast Forward Speed: {}%\n", static_cast<int>(v.turbo_limit.GetValue()));
     return s;
 }

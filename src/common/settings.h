@@ -868,6 +868,9 @@ struct Values {
     SwitchableSetting<float, true> vr_immersive_world_scale{100.0f, 10.0f, 400.0f,
                                                             "vr_immersive_world_scale"};
     SwitchableSetting<bool> vr_immersive_follow_screen{true, "vr_immersive_follow_screen"};
+    // AzaharVR passthrough: See-Through Sky (per game): where the top screen draws only its sky,
+    // the Background shows (video_core/vr_see_through.h).
+    SwitchableSetting<bool> vr_see_through_sky{false, "vr_see_through_sky"};
     // AzaharFrame flash: Motion Clarity: each top screen picture of a game at its full rate is
     // shown on one display refresh only, with a black backing on the rest
     // (frame_xr/motion_clarity.h). AzaharFrame fixa: two independent rows, both "Motion
@@ -1007,8 +1010,12 @@ struct Values {
     // (frame_xr/input/motion.h). AzaharFrame kiu: per game too (was global only).
     SwitchableSetting<u32, true> vr_motion_controls{1, 0, 3, "vr_motion_controls"};
     // AzaharFrame: what is behind the screens in VR (global only): 0 = Black, 1 = Passthrough (the
-    // room, when the runtime offers it). Read every frame (frame_xr/hud.h).
-    SwitchableSetting<u32, true> vr_background{0, 0, 1, "vr_background"};
+    // room, when the runtime offers it), 2 = Chroma Key (AzaharVR passthrough: a solid key
+    // colour for Virtual Desktop or OBS). Read every frame (frame_xr/hud.h).
+    SwitchableSetting<u32, true> vr_background{0, 0, 2, "vr_background"};
+    // AzaharVR passthrough: Chroma Key's colour (global only): 0 = Green, 1 = Blue, 2 = Magenta
+    // (video_core/vr_see_through.h KeyColor).
+    SwitchableSetting<u32, true> vr_chroma_key_color{0, 0, 2, "vr_chroma_key_color"};
     // AzaharFrame vrvis (global only): draw the Frame controllers in VR, and the stats panel. Read
     // every frame (frame_xr/vis/visuals.h).
     SwitchableSetting<bool> vr_show_controllers{true, "vr_show_controllers"};

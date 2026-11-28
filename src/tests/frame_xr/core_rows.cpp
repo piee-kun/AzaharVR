@@ -452,7 +452,8 @@ TEST_CASE("Sections: a 3DS game's rows, in order", "[frame_xr][tabmenu]") {
     const std::vector<Id> immersive{
         Id::ImmersiveMode,  Id::FillView,      Id::WorldScale,         Id::FollowScreen,
         Id::ScaleMode,      Id::ScaleX,        Id::ScaleY,             Id::MarginX,
-        Id::MarginY,        Id::GameFov,       Id::MatchCamera,        Id::ExperimentalHeader,
+        Id::MarginY,        Id::GameFov,       Id::MatchCamera,        Id::SeeThroughSky,
+        Id::ExperimentalHeader,
         Id::ScreenAsPanel,  Id::HudSpacingX,   Id::HudSpacingY,        Id::MotionClarity,
         Id::MatchBottom,    Id::FoveatedRendering};
     CHECK(RowIds(Tab::Settings, m, SettingsSection::Immersive) == immersive);

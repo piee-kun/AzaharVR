@@ -288,6 +288,8 @@ MenuSetting SettingOf(Id id) {
         return MenuSetting::WorldScale;
     case Id::FollowScreen: // AzaharFrame natural
         return MenuSetting::FollowScreen;
+    case Id::SeeThroughSky: // AzaharVR passthrough
+        return MenuSetting::SeeThroughSky;
     case Id::MotionClarity: // AzaharFrame flash; fixa: vr_motion_clarity_immersive
         return MenuSetting::MotionClarityImmersive;
     case Id::MotionClarityNormal: // AzaharFrame fixa
@@ -1247,7 +1249,10 @@ void MenuPanel::BuildModel(const Host& host) {
     m.version = model.version;
     m.controls_page = controls_page;
     m.scope = scope;
-    m.background = static_cast<int>(std::min<u32>(v.vr_background.GetValue(), 1));
+    m.background = static_cast<int>(std::min<u32>(v.vr_background.GetValue(), 2));
+    m.passthrough_ok = host.passthrough_ok;                    // AzaharVR passthrough
+    m.key_color = static_cast<int>(std::min<u32>(v.vr_chroma_key_color.GetValue(), 2));
+    m.see_through_sky = v.vr_see_through_sky.GetValue();
     m.face_buttons = static_cast<int>(std::min<u32>(v.vr_face_buttons.GetValue(), 1));
     // AzaharVR pchelp: Controllers (PC builds only), and on the Controls tab the picture as the
     // help's rows while these controllers have no drawings (counted again when what they say
@@ -1572,9 +1577,8 @@ void MenuPanel::BuildModel(const Host& host) {
     if (!host.curve_ok) {
         lock(Id::ScreenCurve, Lock::Unavailable);
     }
-    if (!host.passthrough_ok && m.background == 0) {
-        lock(Id::Background, Lock::Unavailable);
-    }
+    // AzaharVR passthrough: no lock on Background now: without Passthrough it is Black or
+    // Chroma Key (Menu::BackgroundOptions).
     if (!VideoCore::Gaze::g_available.load(std::memory_order_relaxed)) {
         lock(Id::FoveatedRendering, Lock::Unavailable);
         lock(Id::FoveationInnerRadius, Lock::Unavailable);
@@ -1825,9 +1829,15 @@ void MenuPanel::SetSetting(Id id, int value, Host& host) {
         Apply(v.vr_stats_position, std::min<u32>(u, 1), false);
         r.setting = MenuSetting::StatsPosition;
         break;
-    case Id::Background:
-        Apply(v.vr_background, u, false);
+    case Id::Background: // AzaharVR passthrough: an index of BackgroundOptions
+        r.value = Menu::BackgroundValue(model.passthrough_ok, value);
+        Apply(v.vr_background, static_cast<u32>(r.value), false);
         r.setting = MenuSetting::Background;
+        break;
+    case Id::KeyColor: // AzaharVR passthrough
+        r.value = static_cast<int>(std::min<u32>(u, 2));
+        Apply(v.vr_chroma_key_color, static_cast<u32>(r.value), false);
+        r.setting = MenuSetting::KeyColor;
         break;
     case Id::FaceButtons:
         Apply(v.vr_face_buttons, u, false);
@@ -2228,6 +2238,10 @@ void MenuPanel::SetSetting(Id id, int value, Host& host) {
     case Id::FollowScreen: // AzaharFrame natural
         Apply(v.vr_immersive_follow_screen, value != 0, per_game);
         r.setting = MenuSetting::FollowScreen;
+        break;
+    case Id::SeeThroughSky: // AzaharVR passthrough
+        Apply(v.vr_see_through_sky, value != 0, per_game);
+        r.setting = MenuSetting::SeeThroughSky;
         break;
     case Id::MotionClarity: { // AzaharFrame flash, projdef; fixa: the Full modes (path follows it)
         const bool was = v.vr_motion_clarity_immersive.GetValue();
@@ -3188,6 +3202,9 @@ void MenuPanel::Click(Target t, Host& host) {
     case Id::FollowScreen: // AzaharFrame natural
         SetSetting(t.id, model.follow_screen ? 0 : 1, host);
         break;
+    case Id::SeeThroughSky: // AzaharVR passthrough
+        SetSetting(t.id, model.see_through_sky ? 0 : 1, host);
+        break;
     case Id::MotionClarity: // AzaharFrame flash; fixa: vr_motion_clarity_immersive
         SetSetting(t.id, model.motion_clarity_immersive ? 0 : 1, host);
         break;
@@ -3250,6 +3267,7 @@ void MenuPanel::Click(Target t, Host& host) {
     case Id::ReticleAtEdge:
     case Id::StatsPosition:
     case Id::Background:
+    case Id::KeyColor: // AzaharVR passthrough
     case Id::FaceButtons:
     case Id::MotionControls:
     case Id::GyroAim: // AzaharFrame kiugyro

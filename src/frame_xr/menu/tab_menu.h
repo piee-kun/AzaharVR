@@ -112,7 +112,10 @@ enum class Id : int {
     Autosave,      ///< AzaharFrame autosave: autosave_enabled, per game
     AutosaveEvery, ///< a slider of kAutosaveEvery's stops (index 0 to 4), per game
     AutosaveKeep,  ///< a slider, 1 to 10, per game
-    Background,
+    Background, ///< index of BackgroundOptions (vr_background: Black, Passthrough, Chroma Key)
+    /// AzaharVR passthrough: Key Color (vr_chroma_key_color, global), only while the Background
+    /// is Chroma Key
+    KeyColor,
     FaceButtons,
     MotionControls,
     GyroAim,         ///< AzaharFrame kiugyro: Aiming, index: 0 Off, 1 Direct Aim, 2 Gyro Aim
@@ -161,6 +164,7 @@ enum class Id : int {
     FillView,
     WorldScale, ///< AzaharFrame natural: World Scale (vr_immersive_world_scale), per game
     FollowScreen, ///< AzaharFrame natural: Follow Screen Size (vr_immersive_follow_screen), per game
+    SeeThroughSky, ///< AzaharVR passthrough: See-Through Sky (vr_see_through_sky), per game
     /// AzaharFrame flash; fixa: the Immersive section's Motion Clarity, the Full modes
     /// (vr_motion_clarity_immersive), per game, never locked
     MotionClarity,
@@ -425,6 +429,7 @@ enum class Lock : uint8_t {
     Unavailable, ///< the runtime does not offer it
     AtLowest,    ///< AzaharFrame menuux: Dynamic Resolution at 1x Internal Resolution
     InPassthrough, ///< AzaharFrame vis: Show Controllers while the Background is Passthrough
+    BackgroundBlack, ///< AzaharVR passthrough: See-Through Sky while the Background is Black
     AutosaveOff,   ///< AzaharFrame autosave: Every and Keep while Autosave is off
     EditingOff,    ///< AzaharVR: what edits the game while Allow Game Editing is off
     NoGameValues,  ///< AzaharFrame reticle: the scope's ⋮ while nothing on the tab is per game
@@ -552,7 +557,10 @@ struct MenuModel {
     EditDevices devices;    ///< AzaharFrame padsui: Edit Controls' devices
     // Settings
     int scope = 0; ///< 0 Global, 1 Per-Game (AzaharFrame autosave: the menu opens on Per-Game)
-    int background = 0;
+    int background = 0; ///< vr_background's value (0 Black, 1 Passthrough, 2 Chroma Key)
+    bool passthrough_ok = true; ///< AzaharVR passthrough: the runtime offers Passthrough
+    int key_color = 0;          ///< AzaharVR passthrough: vr_chroma_key_color
+    bool see_through_sky = false; ///< AzaharVR passthrough: vr_see_through_sky
     int face_buttons = 0;
     int motion_controls = 1;
     int gyro_aim = 0;          ///< AzaharFrame kiugyro: the stored value: 0 Off, 1 Gyro, 2 Light Gun
@@ -844,6 +852,15 @@ std::vector<std::string> SecondScreenOptions(const CoreCaps& core);
 const std::vector<std::string>& DepthOnOptions(bool by_slot);
 int SecondScreenValue(const CoreCaps& core, int index);
 int SecondScreenIndex(const CoreCaps& core, int value);
+/// AzaharVR passthrough: Background's choices: Black, Passthrough (when the runtime offers it),
+/// Chroma Key; the row's index counts these. The setting's value of an index, and the index of a
+/// value (Passthrough where it is not offered shows as Black, which is what it shows).
+std::vector<std::string> BackgroundOptions(bool passthrough_ok);
+int BackgroundValue(bool passthrough_ok, int index);
+int BackgroundIndex(bool passthrough_ok, int value);
+/// AzaharVR passthrough: See-Through Sky's lock: BackgroundBlack while the Background shows black
+/// (Black, or Passthrough where the runtime does not offer it), else None.
+Lock SeeThroughSkyLock(bool passthrough_ok, int background);
 /// The label of an item, as on the menu.
 std::string LabelFor(Id id);
 /// One short sentence about a setting (the tooltip), or "".

@@ -827,7 +827,8 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed) {
     }
 
     const auto fb_helper =
-        res_cache.GetFramebufferSurfaces(using_color_fb, using_depth_fb, invalidate_depth);
+        res_cache.GetFramebufferSurfaces(using_color_fb, using_depth_fb, invalidate_depth,
+                                         write_depth_fb); // AzaharVR passthrough
     const Framebuffer* framebuffer = fb_helper.Framebuffer();
     if (!framebuffer->Handle()) {
         return true;
@@ -1220,6 +1221,8 @@ bool RasterizerVulkan::AccelerateDisplay(const Pica::FramebufferConfig& config,
         (float)src_rect.top / (float)scaled_height, (float)src_rect.right / (float)scaled_width);
 
     screen_info.image_view = src_surface.ImageView();
+    // AzaharVR passthrough: See-Through Sky's mask of this picture, if it has one
+    screen_info.sky_mask = runtime.GetSkyMask().ViewFor(src_surface_id.index);
 
     return true;
 }

@@ -50,8 +50,11 @@ public:
     void PollEvents() override {}
 };
 
-constexpr std::array<vk::DescriptorSetLayoutBinding, 1> kPresentBindings = {{
+// AzaharVR passthrough: binding 1 as RendererVulkan's (the XR present shader's See-Through Sky
+// masks); here the mask is the picture's own alpha, so it only holds a valid image.
+constexpr std::array<vk::DescriptorSetLayoutBinding, 2> kPresentBindings = {{
     {0, vk::DescriptorType::eCombinedImageSampler, 3, vk::ShaderStageFlagBits::eFragment},
+    {1, vk::DescriptorType::eCombinedImageSampler, 2, vk::ShaderStageFlagBits::eFragment},
 }};
 
 bool EncodesSrgb(vk::Format format) {
@@ -161,6 +164,10 @@ struct AltXrRenderer::Impl {
             update_queue->AddImageSampler(set, 0, static_cast<u8>(i),
                                           view ? view : dummy_tex.view,
                                           over ? samplers[0] : sampler,
+                                          vk::ImageLayout::eShaderReadOnlyOptimal);
+        }
+        for (u8 i = 0; i < 2; i++) { // AzaharVR passthrough
+            update_queue->AddImageSampler(set, 1, i, dummy_tex.view, sampler,
                                           vk::ImageLayout::eShaderReadOnlyOptimal);
         }
         update_queue->Flush();

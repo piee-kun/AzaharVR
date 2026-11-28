@@ -9,6 +9,7 @@
 #include "video_core/rasterizer_cache/rasterizer_cache_base.h"
 #include "video_core/rasterizer_cache/surface_base.h"
 #include "video_core/renderer_vulkan/vk_blit_helper.h"
+#include "video_core/renderer_vulkan/vk_sky_mask.h" // AzaharVR passthrough
 #include "video_core/renderer_vulkan/vk_instance.h"
 #include "video_core/renderer_vulkan/vk_stream_buffer.h"
 
@@ -165,6 +166,11 @@ public:
     /// Returns true if the provided pixel format needs convertion
     bool NeedsConversion(const Surface& surface) const;
 
+    /// AzaharVR passthrough: See-Through Sky's masks (vk_sky_mask.h)
+    SkyMask& GetSkyMask() {
+        return sky_mask;
+    }
+
 private:
     /// Clears a partial texture rect using a clear rectangle
     void ClearTextureWithRenderpass(Surface& surface, const VideoCore::TextureClear& clear);
@@ -174,6 +180,7 @@ private:
     Scheduler& scheduler;
     RenderManager& renderpass_cache;
     BlitHelper blit_helper;
+    SkyMask sky_mask; // AzaharVR passthrough
     StreamBuffer upload_buffer;
     StreamBuffer download_buffer;
     u32 num_swapchain_images;

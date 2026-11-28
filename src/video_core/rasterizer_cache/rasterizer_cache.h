@@ -23,6 +23,7 @@
 #include "video_core/rasterizer_cache/surface_base.h"
 #include "video_core/renderer_base.h"
 #include "video_core/texture/texture_decode.h"
+#include "video_core/vr_see_through.h" // AzaharVR passthrough
 
 namespace VideoCore {
 
@@ -400,9 +401,79 @@ bool RasterizerCache<T>::AccelerateDisplayTransfer(const Pica::DisplayTransferCo
         .dst_rect = dst_rect,
     };
     runtime.BlitTextures(src_surface, dst_surface, texture_blit);
+    MakeSkyMask(src_params, dst_surface_id, dst_params, texture_blit, // AzaharVR passthrough
+                config.flip_vertically);
 
     InvalidateRegion(dst_params.addr, dst_params.size, dst_surface_id);
     return true;
+}
+
+template <class T>
+void RasterizerCache<T>::NoteSkyPair(SurfaceId color_id, SurfaceId depth_id) {
+    if (SeeThrough::CurrentMode() == SeeThrough::Mode::Off || !color_id || !depth_id ||
+        color_id.index <= NULL_SURFACE_CUBE_ID.index ||
+        depth_id.index <= NULL_SURFACE_CUBE_ID.index) {
+        return;
+    }
+    for (SkyPair& p : sky_pairs) {
+        if (p.color_id == color_id) {
+            p.depth_id = depth_id;
+            p.drawn = true;
+            return;
+        }
+    }
+    constexpr std::size_t kMostPairs = 8;
+    if (sky_pairs.size() >= kMostPairs) {
+        sky_pairs.erase(sky_pairs.begin());
+    }
+    sky_pairs.push_back({color_id, depth_id, true});
+}
+
+template <class T>
+void RasterizerCache<T>::MakeSkyMask(const SurfaceParams& src_params, SurfaceId dst_id,
+                                     const SurfaceParams& dst_params, const TextureBlit& blit,
+                                     bool flip) {
+    if constexpr (requires(Runtime& r) { r.GetSkyMask(); }) {
+        auto& masks = runtime.GetSkyMask();
+        // The transfer reads a part of the colour buffer the game drew: often a surface of its
+        // own made for the transfer (another address, stride or size), so the pair is found by
+        // the drawn surface that holds the transfer's input.
+        const auto pair = std::find_if(sky_pairs.begin(), sky_pairs.end(), [&](const SkyPair& p) {
+            const Surface& color = slot_surfaces[p.color_id];
+            return color.type == SurfaceType::Color && color.addr <= src_params.addr &&
+                   src_params.end <= color.end && color.CanSubRect(src_params);
+        });
+        const bool drawn = pair != sky_pairs.end() && pair->drawn;
+        if (pair != sky_pairs.end()) {
+            pair->drawn = false; // a transfer without a draw with depth before it gets no mask
+        }
+        if (SeeThrough::CurrentMode() == SeeThrough::Mode::Off || !drawn ||
+            !SeeThrough::IsTopScreenSize(dst_params.width, dst_params.height) ||
+            blit.dst_level != 0) {
+            masks.Invalidate(dst_id.index);
+            return;
+        }
+        Surface& color = slot_surfaces[pair->color_id];
+        Surface& depth = slot_surfaces[pair->depth_id];
+        Surface& dst = slot_surfaces[dst_id];
+        if (depth.GetScaledWidth() != color.GetScaledWidth() ||
+            depth.GetScaledHeight() != color.GetScaledHeight() ||
+            color.LevelOf(src_params.addr) != 0) {
+            masks.Invalidate(dst_id.index);
+            return;
+        }
+        // The input in the drawn surface (and so in its depth), turned as the blit's.
+        Common::Rectangle<u32> src_rect = color.GetScaledSubRect(src_params);
+        if (src_params.is_tiled != dst.is_tiled) {
+            std::swap(src_rect.top, src_rect.bottom);
+        }
+        if (flip) {
+            std::swap(src_rect.top, src_rect.bottom);
+        }
+        const int bits = depth.pixel_format == PixelFormat::D16 ? 16 : 24;
+        masks.Make(depth, bits, src_rect, dst_id.index, dst.GetScaledWidth(),
+                   dst.GetScaledHeight(), blit.dst_rect);
+    }
 }
 
 template <class T>
@@ -505,6 +576,10 @@ void RasterizerCache<T>::CopySurface(Surface& src_surface, Surface& dst_surface,
             .texture_rect = dst_surface.GetScaledSubRect(subrect_params),
             .value = src_surface.MakeClearValue(copy_addr, dst_surface.pixel_format),
         };
+        if (dst_surface.type == SurfaceType::Depth ||
+            dst_surface.type == SurfaceType::DepthStencil) {
+            dst_surface.sky_clear_depth = clear.value.depth; // AzaharVR passthrough
+        }
         runtime.ClearTexture(dst_surface, clear);
         return;
     }
@@ -771,7 +846,8 @@ typename T::Surface& RasterizerCache<T>::GetTextureCube(const TextureCubeConfig&
 template <class T>
 FramebufferHelper<T> RasterizerCache<T>::GetFramebufferSurfaces(bool using_color_fb,
                                                                 bool using_depth_fb,
-                                                                bool invalidate_depth) {
+                                                                bool invalidate_depth,
+                                                                bool writes_depth) {
     const auto& config = regs.framebuffer.framebuffer;
 
     const s32 framebuffer_width = config.GetWidth();
@@ -845,6 +921,10 @@ FramebufferHelper<T> RasterizerCache<T>::GetFramebufferSurfaces(bool using_color
         depth_surface.flags |= SurfaceFlagBits::RenderTarget;
         ValidateSurface(depth_id, boost::icl::first(depth_vp_interval),
                         boost::icl::length(depth_vp_interval));
+    }
+
+    if (writes_depth) { // AzaharVR passthrough: a draw that writes depth (not a 2D one)
+        NoteSkyPair(color_id, depth_id);
     }
 
     const FramebufferParams fb_params = {
@@ -1754,6 +1834,14 @@ void RasterizerCache<T>::UnregisterSurface(SurfaceId surface_id) {
         }
         surfaces.erase(vector_it);
     });
+
+    // AzaharVR passthrough: a pair or a mask of a surface that goes
+    std::erase_if(sky_pairs, [&](const SkyPair& p) {
+        return p.color_id == surface_id || p.depth_id == surface_id;
+    });
+    if constexpr (requires(Runtime& r) { r.GetSkyMask(); }) {
+        runtime.GetSkyMask().Forget(surface_id.index);
+    }
 
     if (surface.type != SurfaceType::Fill) {
         RemoveTextureCubeFace(surface_id);

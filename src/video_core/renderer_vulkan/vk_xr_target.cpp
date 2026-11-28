@@ -35,6 +35,9 @@ namespace {
 // Brightness's dim in thousandths (RenderToXr, XrScreenSink::ScreenDim): the colour is
 // multiplied by it in linear light. 0: as it is. AzaharFrame kiu131: `layer` / 1000, 1 to 999,
 // is an opacity in thousandths (Bottom Screen Opacity): written as alpha, the colour premultiplied.
+// AzaharVR passthrough: `reverse_interlaced` (unused here otherwise) is See-Through Sky's code
+// (vr_see_through.h PresentCode): 1, the mask (binding 1, sky_masks[screen]) is the alpha, the
+// colour premultiplied; 2 + key, the key colour where the mask is 0, opaque.
 constexpr std::string_view XR_PRESENT_FRAG = R"(
 #version 450 core
 #extension GL_ARB_separate_shader_objects : enable
@@ -53,6 +56,7 @@ layout (push_constant, std140) uniform DrawInfo {
 };
 
 layout (set = 0, binding = 0) uniform sampler2D screen_textures[3];
+layout (set = 0, binding = 1) uniform sampler2D sky_masks[2];
 
 vec4 GetScreen(int screen_id) {
     switch (screen_id) {
@@ -78,7 +82,22 @@ void main() {
     const int dim = layer % 1000;
     const int opacity = layer / 1000; // AzaharFrame kiu131: 1 to 999 thousandths; 0 opaque
     const bool dimmed = dim > 0;
-    const float a = opacity > 0 ? float(opacity) * 0.001 : 1.0;
+    float a = opacity > 0 ? float(opacity) * 0.001 : 1.0;
+    // AzaharVR passthrough: See-Through Sky
+    const int see_through = reverse_interlaced;
+    if (see_through > 0) {
+        const float m = screen_id_l == 0 ? texture(sky_masks[0], frag_tex_coord).r
+                                         : texture(sky_masks[1], frag_tex_coord).r;
+        if (see_through == 1) {
+            a *= m;
+        } else {
+            const int key = see_through - 2;
+            const vec3 k = key == 1 ? vec3(0.0, 0.0, 1.0)
+                         : key == 2 ? vec3(1.0, 0.0, 1.0)
+                                    : vec3(0.0, 1.0, 0.0);
+            c = mix(k, c, m);
+        }
+    }
 #ifdef XR_SRGB_TARGET
     c = ToLinear(c);
     if (dimmed) {
@@ -86,7 +105,7 @@ void main() {
     }
     c *= a; // premultiplied
 #else
-    if (dimmed || opacity > 0) {
+    if (dimmed || a < 1.0) {
         c = ToSrgb(ToLinear(c) * ((dimmed ? float(dim) * 0.001 : 1.0) * a));
     }
 #endif
