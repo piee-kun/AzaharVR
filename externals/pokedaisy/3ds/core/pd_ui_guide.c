@@ -533,7 +533,10 @@ static void draw_list(struct pd_ui* ui, struct pd_canvas* c, int x, int y, int w
     int cy = y - ui->guideScroll;
     for (int si = 0; si < sectionCount; si++) {
         const struct view_section* sec = &sections[si];
-        pd_text_fit(c, x + 6, pd_text_y(cy, ROW), w - 12, pd_tr(sec->heading), PD_VALUE, PD_VALUE_SHADOW);
+        if (pd_style) { // the style's section band (StyledGroupTitle); none for a page's untitled first part
+            if (*sec->heading) pd_section_title(c, x, cy, w, ROW, pd_tr(sec->heading));
+        } else
+            pd_text_fit(c, x + 6, pd_text_y(cy, ROW), w - 12, pd_tr(sec->heading), PD_VALUE, PD_VALUE_SHADOW);
         cy += ROW;
         if (*sec->note) {
             cy += LINE * pd_text_wrap(c, x + 6, cy, w - 12, LINE, 3, pd_tr(sec->note), PD_MUTED, PD_MUTED_SHADOW);
@@ -579,12 +582,30 @@ static void draw_list(struct pd_ui* ui, struct pd_canvas* c, int x, int y, int w
 }
 
 static int draw_pages(struct pd_ui* ui, struct pd_canvas* c, const char* const* labels, int count) {
-    // The pages, in a column on the left like GuideScreen's: a GUIDE title
-    // window over a list window, the open page the white row.
+    // The pages, in a column on the left like GuideScreen's: a list window from the top (no GUIDE title over it: the tab
+    // chip already says so), the open page the white row.
     int colW = c->w * 30 / 100;
-    int tf = pd_title_box(c, MARGIN, CONTENT_Y, colW, CHIP_H, PD_TITLE_FILL);
-    pd_text(c, MARGIN + tf + 6, pd_text_y(CONTENT_Y, CHIP_H), pd_tr("GUIDE"), PD_TITLE_TEXT, PD_TITLE_SHADOW);
-    int py = CONTENT_Y + CHIP_H + 4;
+    int py = CONTENT_Y;
+    if (pd_style) {
+        // The app's GUIDE in its RETRO look: the pages as tabs down the left on the backdrop (as SETTINGS' rail), as
+        // wide as the longest name, the open one pressed in.
+        int tw = 0;
+        for (int i = 0; i < count; i++)
+            if (pd_text_width(labels[i]) > tw) tw = pd_text_width(labels[i]);
+        if (tw + 16 < colW) colW = tw + 16;
+        const int gap = 3, n = count > 0 ? count : 1, room = c->h - py - MARGIN - gap * (n - 1);
+        int th = room / n;
+        if (th > 30) th = 30;
+        for (int i = 0; i < count; i++) {
+            const int ty = py + i * (th + gap);
+            const bool open = ui->guidePage == i || ui->pressedId == HIT_GUIDE_PAGE + i;
+            pd_chip_face(c, MARGIN, ty, colW, th, open);
+            pd_text_fit(c, MARGIN + 8, pd_text_y(ty, th - (open ? 1 : 2)), colW - 14, labels[i], pd_chip_text(open), pd_chip_shadow(open));
+            if (ui->guideController && ui->guideRowFocus < 0 && ui->guidePageFocus == i) guide_focus(c, MARGIN, ty, colW, th);
+            ui_add_hit(ui, MARGIN, ty, colW, th, HIT_GUIDE_PAGE + i);
+        }
+        return colW;
+    }
     int pf = pd_list_box(c, MARGIN, py, colW, c->h - py - MARGIN);
     int rowH = (c->h - py - MARGIN - 2 * pf) / (count > 0 ? count : 1);
     if (rowH > 26) rowH = 26;
@@ -698,14 +719,15 @@ void ui_guide_notice(struct pd_ui* ui, struct pd_canvas* c) {
     pd_dim(c, 0xE6);
     ui_add_hit(ui, 0, 0, c->w, c->h, HIT_SCRIM);
     int x = MARGIN, w = c->w - 2 * MARGIN, y = CONTENT_Y + 4;
-    int f = pd_title_box(c, x, y, w, 24, PD_TITLE_FILL);
-    pd_text(c, x + f + 6, pd_text_y(y, 24), pd_tr("BEFORE YOU READ"), PD_TITLE_TEXT, PD_TITLE_SHADOW);
+    int f = pd_header_box(c, x, y, w, 24);
+    pd_text(c, x + f + 6, pd_text_y(y, 24), pd_tr("BEFORE YOU READ"), PD_HEADER_TEXT, PD_HEADER_SHADOW);
     y += 28;
     char text[400];
+    // Translated as a whole (its key keeps the %s), the unverified line too: the raw English went to every language.
     snprintf(text, sizeof(text),
-             "This guide was written with the help of AI, from the game's own data. It can still get details wrong "
-             "or leave things out - double-check anything that matters before relying on it.%s",
-             !ui->guideVerified ? " This game's guide hasn't been checked in-game yet." : "");
+             pd_tr("This guide was written with the help of AI, from the game's own data. It can still get details wrong "
+                   "or leave things out: double-check anything that matters before relying on it.%s"),
+             !ui->guideVerified ? pd_tr(" This game's guide hasn't been checked in-game yet.") : "");
     int h = 150;
     int lf = pd_list_box(c, x, y, w, h);
     int ty = y + lf + 2;

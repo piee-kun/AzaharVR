@@ -57,9 +57,9 @@ static void title(struct pd_ui* ui, struct pd_canvas* c, const struct pd_game* g
                   const int* list, int n, bool national) {
     bool one = !ui->dexSource && pd_dex_gb_count(g) > 0; // a Game Boy dex has the one list
     int x = MARGIN, w = c->w - 2 * MARGIN - (one ? 0 : TOGGLE_W + 4);
-    int f = pd_title_box(c, x, CONTENT_Y, w, TITLE_H, PD_TITLE_FILL);
+    int f = pd_header_box(c, x, CONTENT_Y, w, TITLE_H);
     int ty = pd_text_y(CONTENT_Y, TITLE_H);
-    pd_text(c, x + f + 6, ty, pd_tr("POKéDEX"), PD_TITLE_TEXT, PD_TITLE_SHADOW);
+    pd_text(c, x + f + 6, ty, pd_tr("POKéDEX"), PD_HEADER_TEXT, PD_HEADER_SHADOW);
     int seen = ui->dexSource?ui->dexSource->seenCount:0, caught = ui->dexSource?ui->dexSource->caughtCount:0;
     for (int i = 0; !ui->dexSource && i < n; i++) {
         seen += pd_dex_seen(s, list[i]);
@@ -107,7 +107,7 @@ int pd_ui_dex_filters(struct pd_ui* ui, struct pd_canvas* c, const int counts[4]
     // The 3DS's sidebar (PokedexScreen's left column): TYPE and NAME under the four, rows as dense as the lists'.
     const bool extra = ui && !ui->handheldDex;
     const int rowH = tall ? 23 : extra ? pd_list_row(18) : 18, lineStep = 16;
-    int f = pd_title_box(c, x, y, w, TITLE_H, PD_TITLE_FILL);
+    int f = pd_header_box(c, x, y, w, TITLE_H);
     int lf = 0; // the list window's frame (thicker than the title's)
     for (int i = 0; i < pd_cur->listCount; i++) lf += pd_cur->list[i].width;
     int headingH = extra ? 2 * lf + rowH + 2 : 46; // the 3DS's: SEEN and OWN on one line
@@ -116,7 +116,7 @@ int pd_ui_dex_filters(struct pd_ui* ui, struct pd_canvas* c, const int counts[4]
     // leave it room; ALL and CAUGHT still say the counts).
     if (extra && y + TITLE_H + gap + headingH + gap + 2 * lf + 2 + (DEX_FILTERS + 2) * rowH + (region ? gap + buttonH : 0) > c->h - MARGIN)
         headingH = 0;
-    pd_text(c, x + f + 5, pd_text_y(y, TITLE_H), pd_tr("POKéDEX"), PD_TITLE_TEXT, PD_TITLE_SHADOW);
+    pd_text(c, x + f + 5, pd_text_y(y, TITLE_H), pd_tr("POKéDEX"), PD_HEADER_TEXT, PD_HEADER_SHADOW);
     const int countsY = y + TITLE_H + gap;
     f = headingH ? pd_list_box(c, x, countsY, w, headingH) : lf;
     const int innerX = x + f, innerW = w - 2 * f;
@@ -163,7 +163,11 @@ int pd_ui_dex_filters(struct pd_ui* ui, struct pd_canvas* c, const int counts[4]
         ui_add_hit(ui, innerX, line, innerW, rowH, id);
         if (!i) ui_row_divider(c, innerX + 2, line + rowH - 1, innerW - 4);
     }
-    if (tall) pd_text_fit(c, innerX + 3, c->h - 47, innerW - 6, pd_tr("SELECT  FILTER"), PD_MUTED, PD_MUTED_SHADOW);
+    // SELECT's hint over the region's button, never under it (a taller list window put the button over the words).
+    if (tall) {
+        const int hintY = region && !extra ? c->h - MARGIN - f - 25 - 18 : c->h - 47;
+        pd_text_fit(c, innerX + 3, hintY, innerW - 6, pd_tr("SELECT  FILTER"), PD_MUTED, PD_MUTED_SHADOW);
+    }
     if (region && extra) {
         ui_button(ui, c, x, filterY + filterH + gap, w, buttonH, region, HIT_DEX_TOGGLE);
     } else if (region) {
@@ -698,10 +702,11 @@ static void entry_view(struct pd_ui* ui, struct pd_canvas* c, const struct pd_ga
         for (int i = 0; i < 4; i++) {
             int cx = ix + i * (cw + 2);
             // The tab bar's chips (two-tone), the open section white.
-            pd_layered_two_tone(c, cx, dy, cw, 18, 3, pd_cur->chip, pd_cur->chipCount,
-                                i == ui->dexSection ? pd_cur->tabSelectedFill : pd_cur->tabIdleFill, 0);
+            const bool on = i == ui->dexSection;
+            pd_chip_face(c, cx, dy, cw, 18, on);
             pd_text(c, cx + (cw - pd_text_width(pd_tr(SECTIONS[i]))) / 2, pd_text_y(dy, 18), pd_tr(SECTIONS[i]),
-                    i == ui->dexSection ? PD_VALUE : PD_LABEL, i == ui->dexSection ? PD_VALUE_SHADOW : PD_LABEL_SHADOW);
+                    pd_style ? pd_chip_text(on) : on ? PD_VALUE : PD_LABEL,
+                    pd_style ? pd_chip_shadow(on) : on ? PD_VALUE_SHADOW : PD_LABEL_SHADOW);
             ui_add_hit(ui, cx, dy, cw, 18, HIT_DEX_SECTION + i);
         }
         dy += 20;
@@ -811,8 +816,8 @@ void ui_dex_pick_overlay(struct pd_ui* ui, struct pd_canvas* c) {
     const bool type = ui->dexPickKind == 1;
     const int current = type ? ui->dexType : ui->dexLetter;
     int x = MARGIN, w = c->w - 2 * MARGIN, y = CONTENT_Y;
-    int f = pd_title_box(c, x, y, w, TITLE_H, PD_TITLE_FILL);
-    pd_text(c, x + f + 6, pd_text_y(y, TITLE_H), type ? pd_tr("TYPE") : pd_tr("NAME"), PD_TITLE_TEXT, PD_TITLE_SHADOW);
+    int f = pd_header_box(c, x, y, w, TITLE_H);
+    pd_text(c, x + f + 6, pd_text_y(y, TITLE_H), type ? pd_tr("TYPE") : pd_tr("NAME"), PD_HEADER_TEXT, PD_HEADER_SHADOW);
     y += TITLE_H + 4;
     const int cols = type ? 3 : 6, rows = (pickCount + cols - 1) / cols, cellH = pd_list_row(20);
     int lf = pd_list_box(c, x, y, w, rows * cellH + 14);

@@ -60,8 +60,12 @@ struct pd_armgba_cache {
     unsigned codeUsedKiB, codeSizeKiB, compiled;
     unsigned fullFlushes;  // out of room: code memory or the heap
     unsigned askedFlushes; // the cartridge changed, work RAM's waits changed
+    unsigned warmed;       // compiled ahead from the warm list (pd_armgba_warm_one)
 };
 void pd_armgba_cache_get(struct pd_armgba_cache* out);
+// One block of the game's warm list (what it ran compiled last time, kept on the SD card) compiled ahead of need: call it
+// while a frame has time to spare, one at a time. False when there's nothing left to compile.
+bool pd_armgba_warm_one(void);
 bool pd_armgba_threaded(void);
 // Ruby, Sapphire, FireRed, LeafGreen and Emerald start and stop a timeout timer round every byte they save, the worst
 // case for the recompiler's exact events (a save held the game at about 41 FPS for four seconds on a New 3DS). This
@@ -88,7 +92,7 @@ enum pd_armgba_state {
     PD_ARMGBA_STATE_BAD,        // armGBA's, but it didn't load (another version of the core)
 };
 // States are armGBA's own under a header naming the game; a load keeps the cartridge's save memory as it is now (a
-// state must never put an old save back: the project's rule, "save files are sacred").
+// state must never put an old save back: CLAUDE.md's "save files are sacred").
 bool pd_armgba_save_state(const char* path);
 enum pd_armgba_state pd_armgba_load_state(const char* path);
 // Writes the save file now if the game wrote to its save memory since the last time.

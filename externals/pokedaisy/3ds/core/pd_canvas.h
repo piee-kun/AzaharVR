@@ -1,7 +1,7 @@
 // A small software canvas the companion draws into: 0xRRGGBB pixels, row
 // major. Each host converts it for its screen (the 3DS's rotated BGR
 // framebuffer, an SDL texture, a PNG). Corners step in whole pixels and text
-// is the 1-bit Pixel Operator, so it all stays pixel art (the project's rule: corners
+// is the 1-bit Pixel Operator, so it all stays pixel art (CLAUDE.md: corners
 // are pixel art, never smooth arcs).
 #ifndef PD_CANVAS_H
 #define PD_CANVAS_H
@@ -25,6 +25,11 @@ struct pd_layer {
 };
 
 void pd_canvas_init(struct pd_canvas* c, int w, int h, uint32_t* px);
+// A host that shows the canvas at a whole scale (the desktop cores: Linux, Windows) sets this: the party backdrop's art
+// then goes at whole scales too, so its pixels stay even (a ratio fill,
+// 1.69 on a Steam Deck, made 2-pixel stripes 2 and 1 pixels by turn and the host's scale made it plain). Off (the 3DS):
+// filled by the ratio as before.
+extern bool pd_whole_scale_art;
 void pd_clip(struct pd_canvas* c, int x, int y, int w, int h);
 void pd_unclip(struct pd_canvas* c);
 // Limits all drawing to the rectangle until pd_canvas_unlimit (clips set meanwhile are cut to it).
@@ -38,6 +43,11 @@ void pd_round_rect(struct pd_canvas* c, int x, int y, int w, int h, int r, uint3
 // window frames (the app's drawLayeredBox). Returns the frame's total width.
 int pd_layered_box(struct pd_canvas* c, int x, int y, int w, int h, int r,
                    const struct pd_layer* layers, int n, uint32_t fill);
+// A companion window's edge (the app's WindowFrame): [layers] as rings round the whole canvas, corners rounded by [r], the
+// pixels past them made see-through (alpha 0) and the rest opaque (alpha 0xFF), for a host that blends it over the game.
+// [w] x [h] pixels of [src] from (sx, sy) to (dx, dy) in [dst], as they are (no clip, no blend; the caller keeps them inside).
+void pd_canvas_copy(struct pd_canvas* dst, int dx, int dy, const struct pd_canvas* src, int sx, int sy, int w, int h);
+void pd_window_edge(struct pd_canvas* c, const struct pd_layer* layers, int n, int r);
 
 // HeartGold's button face (the app's drawTwoTone): [top] down to just under half way, two lines of [line] stepping between
 // the colours, then [low]; in pd_round_rect's shape.

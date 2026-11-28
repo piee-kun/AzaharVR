@@ -5,14 +5,14 @@ links it for `pokedaisy_driver.cpp`, with `HAVE_POKEDAISY` defined.
 Only configured when `ENABLE_ALT_CORES` is on and `externals/pokedaisy/` holds PokeDaisy's sources; otherwise
 it prints a status line and is skipped. PokeDaisy's own files are not modified.
 
-Pinned commit: `60b0c887dba2dc97890aa9fc5ea39db17e7cc7e0` (lidor30/pokedaisy). Its mGBA pin is stock 0.10.5.
+Pinned commit: `21435ad897d7f9f563d8671fb74a75e8c26d5c1e` (gitlab.com/pokedaisy/pokedaisy, `dev`). Its mGBA pin is stock 0.10.5.
 
 ## What goes in
 
 - `3ds/core/*.c` except `pd_library*` and `pd_save*` (the host supplies library and save files).
 - `3ds/host`: `pd_session`, `pd_items`, `pd_rom_options`. `pd_mixer.c` is left out (see stubs).
 - `linux/`: `fly flash flight field_items tm_teach wild hud quick_menu gb_field polished_field`.
-- `app/src/main/cpp/`: `pk_call pk_flight pk_host pk_gb_field pk_cheats pk_wide pk_wide_gb`.
+- `shared/src/commonMain/cpp/`: `pk_call pk_flight pk_host pk_gb_field pk_cheats pk_wide pk_wide_gb`.
 
 ## Why each shim, define and stub
 

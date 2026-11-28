@@ -118,6 +118,10 @@ int pk_wide_knows(uint32_t crc);
  * One such ROM at a time (a new one replaces it); refused (0) for a ROM the tables already have or an unknown base. */
 int pk_wide_add_derived(uint32_t crc, uint32_t baseCrc, const int32_t* a, int n);
 
+/** A built-in row's PK_WIDE_ADDRS values into [out] ([n] must be PK_WIDE_ADDRS): where a game kit's EXPAND starts from.
+ * 0 = no such row. */
+int pk_wide_row(uint32_t crc, int32_t* out, int n);
+
 /** SCENE SPEEDS / AUTO-RUN / RUN INDOORS: load this game's addresses for [pk_field_state] (0 = none: it says nothing). */
 int pk_field_configure(uint32_t crc);
 
