@@ -156,8 +156,11 @@ TEST_CASE("MayBePokeDaisy: which games are read whole", "[frame_cores]") {
     CHECK_FALSE(MayBePokeDaisy(info));
     info.title = "POKEMON SOME"; // a hack with a code of its own
     CHECK(MayBePokeDaisy(info));
-    info.title = "SUPER MARIOMON";
-    CHECK(MayBePokeDaisy(info));
+    for (const char* title : {"SUPER MARIOMON", "Heart & Soul", "Too Many Typ", "SOULGOLD",
+                              "MONOMYTH", "ELITE REDUX", "SEAGLASS", "DREAMSTONE"}) {
+        info.title = title;
+        CHECK(MayBePokeDaisy(info));
+    }
     info = {};
     info.kind = CoreKind::GBA; // homebrew: no code, no title
     CHECK_FALSE(MayBePokeDaisy(info));
