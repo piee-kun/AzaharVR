@@ -1134,7 +1134,7 @@ bool AltXrRenderer::Present(const AltScreenImage& whole, const AltScreenImage& w
 
     // AzaharVR passthrough: See-Through Sky: the eyes' pictures' alpha is the mask
     const int see_through =
-        primary.keyed && primary.image == 0 && !has_overlay
+        primary.keyed && !has_overlay
             ? VideoCore::SeeThrough::PresentCode(
                   VideoCore::SeeThrough::CurrentMode(),
                   VideoCore::SeeThrough::g_key_color.load(std::memory_order_relaxed))

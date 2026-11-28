@@ -20,6 +20,7 @@
 #include "frame_cores/nds_gl_edge.h"
 #include "frame_cores/nds_gl_seal.h"
 #include "frame_cores/nds_stereo_3d.h"
+#include "video_core/vr_see_through.h" // AzaharVR passthrough
 
 namespace FrameCores {
 namespace {
@@ -89,6 +90,9 @@ void EndAtEdge(std::string& source) {
     if (!NdsGlEdge::Patch(source)) {
         LOG_ERROR(Core, "NdsCore: an eye has what is beyond its edge: another shader");
     }
+    if (!NdsGlSky::Patch(source)) { // AzaharVR passthrough
+        LOG_ERROR(Core, "NdsCore: See-Through Sky is not in the eyes: another shader");
+    }
 }
 
 /// Where nothing is at the edge, for the next draw with the program.
@@ -150,6 +154,14 @@ public:
             }
             SetEdge(this->*Open(CompositorTag{}), edge);
             this->*Open(OamDirtyTag{}) = true;
+        }
+        // AzaharVR passthrough: See-Through Sky (nds_gl_edge.h NdsGlSky)
+        const bool key = VideoCore::SeeThrough::CurrentMode() != VideoCore::SeeThrough::Mode::Off;
+        if (key != sky_key) {
+            sky_key = key;
+            const GLuint program = this->*Open(CompositorTag{});
+            glUseProgram(program);
+            glUniform1i(glGetUniformLocation(program, "uSkyKey"), key ? 1 : 0);
         }
     }
 
@@ -237,6 +249,7 @@ private:
 
     bool draw = false;
     NdsDepth::LayerShifts shifts{};
+    bool sky_key = false; ///< AzaharVR passthrough: the compositor's uSkyKey
 };
 
 /// The polygons, before the renderer among the bases, which reads them.
