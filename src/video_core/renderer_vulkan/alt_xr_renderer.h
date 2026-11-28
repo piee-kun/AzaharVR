@@ -124,7 +124,7 @@ public:
     /// screen is active. `overlay` (premultiplied alpha, RGBA) covers the whole Primary Screen as
     /// it is shown, whatever its size; without a picture nothing is drawn for it. `primary_eyes`
     /// (the size of `primary`, the overlay over them too) are the headset's, and `secondary_eyes`
-    /// the same for `secondary`. The window shows none of them. With `skippable` (fast forward) the window may miss frames its
+    /// the same for `secondary`. The window shows them side by side (ShowsWindowStereo). With `skippable` (fast forward) the window may miss frames its
     /// display could not show anyway.
     bool Present(const AltScreenImage& primary, const AltScreenImage& secondary,
                  const AltScreenImage& overlay = {}, const AltEyes& primary_eyes = {},
@@ -142,6 +142,10 @@ public:
 
     /// The headset shows the screens now, not the window.
     bool ShowsInVr() const;
+
+    /// The window shows the screens side by side (Stereoscopic 3D Mode SBS or SBS Full): it draws
+    /// each eye's picture in its own half.
+    bool ShowsWindowStereo() const;
 
     /// Until Shutdown, for a core that draws on the GPU itself.
     AltGraphics Graphics() const;

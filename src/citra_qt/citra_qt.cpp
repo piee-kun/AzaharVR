@@ -2783,6 +2783,26 @@ void GMainWindow::InitializeWidgets() {
             Settings::values.factor_3d.GetValue() == 0) {
             Settings::values.factor_3d.SetValue(50);
         }
+#ifdef ENABLE_ALT_CORES
+        // DS, GBA and Game Boy games: their 3D is Layer Depth's; Off has none to show, so SBS
+        // turns it on, as the in-game menu sets it: the game's own value where it has one.
+        if (next != Settings::StereoRenderOption::Off && AltGameRunning() &&
+            alt_core_host->GetCapabilities().layer_depth &&
+            Settings::RunningGraphics().layer_depth.GetValue() == 0) {
+            auto& layer_depth = Settings::RunningGraphics().layer_depth;
+            layer_depth.SetValue(3);
+            ApplyAltSettings();
+            if (!layer_depth.UsingGlobal() && !g_frame_game_config_name.empty()) {
+                std::optional<QtConfig> game_config;
+                {
+                    FrameXr::PerGame::KeepMenuKeys keep;
+                    game_config.emplace(g_frame_game_config_name,
+                                        QtConfig::ConfigType::PerGameConfig);
+                }
+                game_config->Save();
+            }
+        }
+#endif
         system.ApplySettings();
         if (render_window) {
             render_window->UpdateCurrentFramebufferLayout(render_window->width(),
