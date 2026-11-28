@@ -398,7 +398,8 @@ enum class Id : int {
     GamesHeader, ///< the Settings tab's Games rows, with a Games tab only
     DownloadGameCovers, ///< a switch: covers by themselves
     DownloadThumbnails, ///< for the games the Games tab shows
-    LayerDepth,       ///< a slider, 0 to 3 (layer_depth)
+    LayerDepth,       ///< a slider, 0 to kMaxLevel (layer_depth)
+    Ds3dDepth,        ///< DS games: a slider, 0 to 100 % (ds_3d_depth), shown while Layer Depth is on
     InvertDepth,      ///< a switch (invert_depth), shown while Layer Depth is on
     DepthOn,          ///< DS games: index: both screens, top, bottom (ds_depth_on), as that one
     DepthFollows,     ///< index: the DS's screens, the slots (ds_depth_by_slot), as that one
@@ -689,7 +690,8 @@ struct MenuModel {
     bool gba_allow_editing = false;
     bool gba_rotate_pages = false;
     int gba_map_refresh = 1; ///< index of kMapRefreshFrames
-    int layer_depth = 0;          ///< 0..3
+    int layer_depth = 0;          ///< 0..kMaxLevel
+    int ds_3d_depth = 100;        ///< 0..100 % (DS 3D scenes)
     bool invert_depth = false;
     int depth_on = 0;             ///< 0 both screens, 1 top (Primary), 2 bottom (Secondary)
     bool depth_by_slot = false;   ///< Depth Follows: Primary & Secondary

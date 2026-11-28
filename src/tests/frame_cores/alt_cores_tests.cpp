@@ -2327,15 +2327,16 @@ TEST_CASE("Layer Depth: nothing beyond a GBA picture's edge", "[frame_cores]") {
     }
 }
 
-/// Solid white sprites of 8x8 at -4, 40 and 236, 40, of this mode.
-std::vector<std::pair<uint32_t, uint32_t>> SpriteWords(uint32_t mode) {
+/// Solid white sprites of 8x8 at -4, 40 and 236, 40, of this mode and OAM priority.
+std::vector<std::pair<uint32_t, uint32_t>> SpriteWords(uint32_t mode, uint32_t priority = 1) {
     std::vector<std::pair<uint32_t, uint32_t>> words{{0x05000204u, 0x7FFF7FFFu}};
     for (uint32_t i = 0; i < 8; ++i) {
         words.emplace_back(0x06010000u + i * 4, 0x33333333u);
     }
     words.emplace_back(0x07000000u, 0x01FC0000u | mode << 10 | 40u);
-    words.emplace_back(0x07000004u, 0x00000000u);
+    words.emplace_back(0x07000004u, priority << 10);
     words.emplace_back(0x07000008u, 0x00EC0000u | mode << 10 | 40u);
+    words.emplace_back(0x0700000Cu, priority << 10);
     return words;
 }
 
@@ -2345,7 +2346,7 @@ TEST_CASE("Layer Depth: a GBA picture's sprites end at its edge", "[frame_cores]
     const auto with_sprites = [&](std::vector<uint8_t> rom) {
         return StoreFirst(WithLayers(WithBackdrop(std::move(rom)), 0x11), words);
     };
-    const auto rom = behind ? MakeLayersGbaRom(3, 3) : MakeLayersGbaRom(0, 3);
+    const auto rom = behind ? MakeLayersGbaRom(3, 3) : MakeLayersGbaRom(1, 3);
     DepthGame game(true, with_sprites(rom), 3);
     DepthGame plain(true, with_sprites(rom), 0);
     for (int i = 0; i < 40; ++i) {
@@ -2884,5 +2885,36 @@ TEST_CASE("Layer Depth: GBA seals interior seams on opaque tiled maps", "[frame_
             }
         }
         CHECK(black == 0);
+    }
+}
+
+TEST_CASE("Layer Depth: GBA sprites move by their own OAM priority", "[frame_cores]") {
+    // Four 8x8 white sprites at x=100, y=16/40/64/88 with OAM priorities 0, 1, 2, 3.
+    std::vector<std::pair<uint32_t, uint32_t>> words{{0x05000204u, 0x7FFF7FFFu}};
+    for (uint32_t i = 0; i < 8; ++i) {
+        words.emplace_back(0x06010000u + i * 4, 0x33333333u);
+    }
+    for (uint32_t prio = 0; prio < 4; ++prio) {
+        const uint32_t y = 16u + prio * 24u;
+        words.emplace_back(0x07000000u + prio * 8u, (100u << 16) | y);
+        words.emplace_back(0x07000004u + prio * 8u, prio << 10);
+    }
+    DepthGame game(true, StoreFirst(WithLayers(MakeFlatRom(true), 0x10), words), 3);
+    for (int i = 0; i < 10; ++i) {
+        game.Run();
+    }
+    const auto is_white = [](const Pixels& p, int x, int y) {
+        return (p[y * 240 + x] & 0x00F8F8F8u) == 0x00F8F8F8u;
+    };
+    for (const Eye eye : {Eye::Left, Eye::Right}) {
+        const Pixels pic = game.Seen(eye);
+        for (int prio = 0; prio < 4; ++prio) {
+            const int y = 16 + prio * 24 + 2;
+            const int shift = EyeShift(3 * prio, eye);
+            CHECK(is_white(pic, 100 + shift, y));
+            CHECK(is_white(pic, 107 + shift, y));
+            CHECK_FALSE(is_white(pic, 99 + shift, y));
+            CHECK_FALSE(is_white(pic, 108 + shift, y));
+        }
     }
 }

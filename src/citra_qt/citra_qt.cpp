@@ -3927,6 +3927,7 @@ bool GMainWindow::BootAltGame(const QString& filename) {
     options.layer_depth = Settings::RunningGraphics().layer_depth.GetValue();
     options.depth_on = Settings::RunningGraphics().depth_on.GetValue();
     options.depth_by_slot = Settings::RunningGraphics().depth_by_slot.GetValue();
+    options.ds_3d_depth = Settings::RunningGraphics().ds_3d_depth.GetValue();
     Common::LayerDepth::Get().inverted = Settings::RunningGraphics().invert_depth.GetValue();
     if (!AltWindowOpen(info) ||
         !alt_core_host->Boot(path, data_dir, /*headless_for_test=*/false, options)) {
@@ -4062,6 +4063,7 @@ void GMainWindow::ApplyAltSettings() {
         Common::LayerDepth::Get().inverted = Settings::RunningGraphics().invert_depth.GetValue();
         alt_core_host->SetDepthOn(Settings::RunningGraphics().depth_on.GetValue(),
                                   Settings::RunningGraphics().depth_by_slot.GetValue());
+        alt_core_host->SetDs3dDepth(Settings::RunningGraphics().ds_3d_depth.GetValue());
         alt_core_host->SetLayerDepth(Settings::RunningGraphics().layer_depth.GetValue());
     }
 }
@@ -6665,6 +6667,9 @@ void GMainWindow::FrameMenuRequest(const FrameXr::MenuRequest& r) {
         break;
     case S::LayerDepth:
         set(Settings::RunningGraphics().layer_depth, std::min<u32>(u, Common::LayerDepth::kMaxLevel));
+        break;
+    case S::Ds3dDepth:
+        set(Settings::RunningGraphics().ds_3d_depth, std::min<u32>(u, 100u));
         break;
     case S::InvertDepth:
         set(Settings::RunningGraphics().invert_depth, r.value != 0);

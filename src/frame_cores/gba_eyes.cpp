@@ -37,7 +37,6 @@ constexpr uint32_t kHeight = GBA_VIDEO_VERTICAL_PIXELS;
 constexpr uint32_t kOpaque = 0xFF000000u;
 constexpr uint32_t kPriorities = 4;
 constexpr uint32_t kFarthest = kPriorities - 1;
-constexpr uint32_t kObjPriority = 1; ///< the sprites are one layer, at this priority's depth
 constexpr int kShown = 4;            ///< of a background's `enabled`: mGBA's ENABLED_MAX
 
 using Backgrounds = std::array<GBAVideoSoftwareBackground, 4>;
@@ -104,6 +103,8 @@ struct EyeRenderer {
     bool at_left = false; ///< where; else at the right
 
     Backgrounds drawn_before{}; ///< the line's backgrounds as Draw saw them, for Finish
+    std::array<GBAVideoRendererSprite, 128> drawn_sprites{};
+    int drawn_oam_max = 0;
     int32_t max_seam = 0;       ///< widest interior gap two shifted layers can open
 
     /// `depth`: between the eyes.
@@ -137,7 +138,25 @@ struct EyeRenderer {
             bg.yCache = -1;
             bg.offsetX = shifts[bg.priority];
         }
-        own.objOffsetX = static_cast<int16_t>(shifts[kObjPriority]);
+        // Shift each OAM sprite by its own hardware priority (0..3), matching DS Layer Depth.
+        if (own.oamDirty && own.d.oam) {
+            own.oamMax = GBAVideoRendererCleanOAM(own.d.oam->obj, own.sprites, own.objOffsetY);
+            own.oamDirty = false;
+        }
+        own.objOffsetX = 0;
+        drawn_oam_max = std::clamp(own.oamMax, 0, static_cast<int>(drawn_sprites.size()));
+        for (int i = 0; i < drawn_oam_max; ++i) {
+            const uint32_t prio = GBAObjAttributesCGetPriority(own.sprites[i].obj.c);
+            const int32_t shift = shifts[prio];
+            if (shift != 0) {
+                const uint16_t x = static_cast<uint16_t>(
+                    (static_cast<int32_t>(GBAObjAttributesBGetX(own.sprites[i].obj.b)) + shift) &
+                    0x1FF);
+                own.sprites[i].obj.b =
+                    static_cast<uint16_t>((own.sprites[i].obj.b & ~0x1FFu) | x);
+            }
+        }
+        std::copy_n(own.sprites, drawn_oam_max, drawn_sprites.begin());
         drawn_before = std::to_array(own.bg);
         key_priority = BackmostPriority(drawn_before);
         SoftwareLine()(&own.d, y);
@@ -180,10 +199,7 @@ struct EyeRenderer {
         uint32_t* const line = pixels.data() + static_cast<std::size_t>(y) * kWidth;
         uint8_t* const keys = keyed.data() + static_cast<std::size_t>(y) * kWidth;
         const auto pixel_shift = [this](uint32_t v) -> int32_t {
-            if ((v & FLAG_IS_BACKGROUND) != 0) {
-                return shifts[(v & FLAG_PRIORITY) >> OFFSET_PRIORITY];
-            }
-            return shifts[kObjPriority];
+            return shifts[(v & FLAG_PRIORITY) >> OFFSET_PRIORITY];
         };
         const auto depth_rank = [](uint32_t v) -> int32_t {
             const int32_t prio = static_cast<int32_t>((v & FLAG_PRIORITY) >> OFFSET_PRIORITY);
@@ -249,12 +265,13 @@ struct EyeRenderer {
     /// The columns each of a line's layers leaves at its edge (0: the layer is not there).
     struct Edges {
         std::array<int32_t, 4> backgrounds{};
-        int32_t sprites = 0;
+        std::array<int32_t, 4> sprites{};
+        int32_t max_sprite = 0;
         int32_t backdrop = 0; ///< nothing moves it: it ends with the farthest background
     };
 
     /// Of the line just drawn. `before`: its backgrounds as they were then.
-    Edges LineEdges(const Backgrounds& before) const {
+    Edges LineEdges(const Backgrounds& before, int y) const {
         Edges edges;
         for (std::size_t i = 0; i < before.size(); ++i) {
             if ((kModeBackgrounds[own.dispcnt & 7u] >> i & 1u) != 0 &&
@@ -264,7 +281,14 @@ struct EyeRenderer {
             }
         }
         if (GBARegisterDISPCNTIsObjEnable(own.dispcnt) && !own.d.disableOBJ) {
-            edges.sprites = Columns(kObjPriority);
+            for (int i = 0; i < drawn_oam_max; ++i) {
+                const auto& sp = drawn_sprites[static_cast<std::size_t>(i)];
+                if (y >= sp.y && y < sp.endY) {
+                    const uint32_t prio = GBAObjAttributesCGetPriority(sp.obj.c);
+                    edges.sprites[prio] = Columns(prio);
+                    edges.max_sprite = std::max(edges.max_sprite, edges.sprites[prio]);
+                }
+            }
         }
         return edges;
     }
@@ -275,11 +299,14 @@ struct EyeRenderer {
         if (Columns(kFarthest) == 0 || GBARegisterDISPCNTIsForcedBlank(own.dispcnt)) {
             return;
         }
-        const Edges edges = LineEdges(before);
-        for (int32_t column = 0; column < std::max(edges.backdrop, edges.sprites);) {
-            int32_t end = std::max(edges.backdrop, edges.sprites);
-            for (const int32_t edge : {edges.backgrounds[0], edges.backgrounds[1],
-                                       edges.backgrounds[2], edges.backgrounds[3], edges.sprites}) {
+        const Edges edges = LineEdges(before, y);
+        const int32_t limit = std::max(edges.backdrop, edges.max_sprite);
+        for (int32_t column = 0; column < limit;) {
+            int32_t end = limit;
+            for (const int32_t edge :
+                 {edges.backgrounds[0], edges.backgrounds[1], edges.backgrounds[2],
+                  edges.backgrounds[3], edges.sprites[0], edges.sprites[1], edges.sprites[2],
+                  edges.sprites[3]}) {
                 if (edge > column) {
                     end = std::min(end, edge);
                 }
@@ -301,8 +328,18 @@ struct EyeRenderer {
             own.d.disableBG[i] = game.d.disableBG[i] || beyond;
             blends |= beyond && before[i].target2;
         }
-        const bool no_sprites = column < edges.sprites;
-        own.d.disableOBJ = game.d.disableOBJ || no_sprites;
+        own.d.disableOBJ = game.d.disableOBJ;
+        if (!own.d.disableOBJ) {
+            std::copy_n(drawn_sprites.begin(), drawn_oam_max, own.sprites);
+            own.oamMax = drawn_oam_max;
+            own.oamDirty = false;
+            for (int i = 0; i < drawn_oam_max; ++i) {
+                const uint32_t prio = GBAObjAttributesCGetPriority(own.sprites[i].obj.c);
+                if (column < edges.sprites[prio]) {
+                    own.sprites[i].endY = 0;
+                }
+            }
+        }
         const bool no_backdrop = column < edges.backdrop;
         own.normalPalette[0] = no_backdrop ? 0 : game.normalPalette[0];
         own.target1Bd = no_backdrop ? 0 : game.target1Bd;

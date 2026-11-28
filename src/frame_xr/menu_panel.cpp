@@ -479,6 +479,8 @@ MenuSetting SettingOf(Id id) {
         return MenuSetting::MapRefresh;
     case Id::LayerDepth:
         return MenuSetting::LayerDepth;
+    case Id::Ds3dDepth:
+        return MenuSetting::Ds3dDepth;
     case Id::InvertDepth:
         return MenuSetting::InvertDepth;
     case Id::DepthOn:
@@ -1609,6 +1611,7 @@ void MenuPanel::BuildModel(const Host& host) {
         m.gba_rotate_pages = v.gba_rotate_pages.GetValue();
         m.gba_map_refresh = static_cast<int>(v.gba_map_refresh.GetValue());
         m.layer_depth = static_cast<int>(own.layer_depth.GetValue());
+        m.ds_3d_depth = static_cast<int>(own.ds_3d_depth.GetValue());
         m.invert_depth = own.invert_depth.GetValue();
         m.depth_on = static_cast<int>(own.depth_on.GetValue());
         m.depth_by_slot = own.depth_by_slot.GetValue();
@@ -2407,6 +2410,12 @@ void MenuPanel::SetSetting(Id id, int value, Host& host) {
         r.value = std::clamp(value, 0, static_cast<int>(Common::LayerDepth::kMaxLevel));
         Apply(Settings::Graphics(Common::AltCore::GroupOf(GetCoreCapabilities().kind)).layer_depth, static_cast<u32>(r.value), per_game);
         r.setting = MenuSetting::LayerDepth;
+        break;
+    case Id::Ds3dDepth:
+        r.value = std::clamp(value, 0, 100);
+        Apply(Settings::Graphics(Common::AltCore::GroupOf(GetCoreCapabilities().kind)).ds_3d_depth,
+              static_cast<u32>(r.value), per_game);
+        r.setting = MenuSetting::Ds3dDepth;
         break;
     case Id::InvertDepth:
         r.value = value != 0 ? 1 : 0;
