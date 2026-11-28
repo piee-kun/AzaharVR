@@ -144,11 +144,19 @@ bool MayBePokeDaisy(const RomInfo& info) {
         std::find(kCodes.begin(), kCodes.end(), full) != kCodes.end()) {
         return true;
     }
-    constexpr std::array<std::string_view, 7> kTitles{
-        "POKEMON", "PKMN", "MARIOMON", "UNBOUND", "LAZARUS", "RADICAL", "QUETZAL",
+    std::string upper = info.title;
+    std::transform(upper.begin(), upper.end(), upper.begin(), [](unsigned char c) {
+        return (c >= 'a' && c <= 'z') ? static_cast<char>(c - ('a' - 'A')) : static_cast<char>(c);
+    });
+    constexpr std::array<std::string_view, 35> kTitles{
+        "POKEMON",  "PKMN",     "MARIOMON", "UNBOUND",  "LAZARUS",  "RADICAL",  "QUETZAL",
+        "HEART",    "SOUL",     "TOO MANY", "MONOMYTH", "ODYSSEY",  "SEAGLASS", "DREAMST",
+        "REDUX",    "IMPERIUM", "CELIA",    "WISHES",   "MOEMON",   "GLAZED",   "AMETHYST",
+        "CHRON",    "ROCKET",   "RECHARG",  "ROGUE",    "PIKACHU",  "EEVEE",    "EMERALD",
+        "FIRERED",  "LEAFGR",   "SAPPHIR",  "RUBY",     "GAIA",     "KAIZO",    "VIOLET",
     };
     return std::any_of(kTitles.begin(), kTitles.end(), [&](std::string_view needle) {
-        return info.title.find(needle) != std::string::npos;
+        return upper.find(needle) != std::string::npos;
     });
 }
 
