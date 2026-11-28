@@ -152,6 +152,7 @@ constexpr uint32_t kDotSize = 64;
 // panel looks (1.6 m at 2 m), and a dark quad (alpha kDimAlpha) behind it over the game.
 constexpr float kMenuDistance = 1.2f;
 constexpr float kMenuNearest = 0.6f;
+constexpr float kMenuGrabFarthest = 3.0f; ///< AzaharVR menugrab: the farthest a grip takes the menu
 constexpr float kMenuWidthPerMetre = 0.8f;
 constexpr uint32_t kDimSize = 8;
 // AzaharFrame controls: the View hold's label, and the grip hint chip (shown once per grab, not
@@ -951,6 +952,8 @@ void VrUi::EnterMenu() {
     tab_menu.Open(ToXr(pose), kMenuWidthPerMetre * d, visuals.MenuStats()); // AzaharFrame tabmenu
     menu_hold = {}; // Menu is still held from opening: a new hold closes the menu
     view_hold = {};
+    menu_grab_hand = -1; // AzaharVR menugrab
+    menu_grip_was = {true, true};
     Immersive::SetMenuOpen(true);
     menu_shown = true;
     LOG_INFO(Frontend, "xr: in-game menu shown {:.2f} m ahead", d);
@@ -1256,6 +1259,9 @@ void VrUi::TabMenuFrame(Runtime& rt, const FrameInfo& info, const Input::InputFr
     if (!tab_menu.IsOpen()) {
         tab_menu.Resume(); // back from Azahar's window
     }
+    if (have_input && !bridge.pc().active()) { // AzaharVR menugrab: the Frame's grips
+        MoveMenuByGrip(in);
+    }
     std::optional<XrPosef> cursor;
     tab_menu.Frame(info, in, have_input, host, layers, cursor);
     // AzaharVR test switch: AZAHARFRAME_TEST_MOVE_SCREENS=1 presses Move Screens the first time
@@ -1273,6 +1279,58 @@ void VrUi::TabMenuFrame(Runtime& rt, const FrameInfo& info, const Input::InputFr
     if (cursor) {
         AddCursor(*cursor, 0.02f * tab_menu.Width() / 1.6f, layers);
     }
+}
+
+// AzaharVR menugrab: a grip pressed while its beam is on the menu holds the menu, which then
+// keeps its place in that hand's space and turns to the head, until the grip is let go. A PC
+// scheme's grips are L and R (pc_scheme.h): there the menu stays put.
+void VrUi::MoveMenuByGrip(const Input::InputFrame& in) {
+    namespace Layout = Immersive::Layout;
+    std::array<bool, 2> down{};
+    for (std::size_t h = 0; h < 2; ++h) {
+        const Input::HandInput& hand = in.hand[h];
+        down[h] = hand.active &&
+                  hand.grip > (menu_grip_was[h] ? Layout::kGripRelease : Layout::kGripPress);
+    }
+    if (menu_grab_hand >= 0 && !down[static_cast<std::size_t>(menu_grab_hand)]) {
+        LOG_INFO(Frontend, "xr: in-game menu let go");
+        menu_grab_hand = -1;
+    }
+    if (menu_grab_hand < 0) {
+        const Input::PanelQuad quad{ToInput(tab_menu.Pose()), tab_menu.Width(),
+                                    tab_menu.Height(), true};
+        for (std::size_t h = 0; h < 2; ++h) {
+            if (!down[h] || menu_grip_was[h]) {
+                continue;
+            }
+            const Input::Posef aim = in.hand[h].aim;
+            if (!Input::IntersectQuad(Input::RayFromPose(aim), quad).in_bounds) {
+                continue;
+            }
+            menu_grab_hand = static_cast<int>(h);
+            menu_grab_local = Input::Transform(Input::Inverse(aim), quad.pose.position);
+            LOG_INFO(Frontend, "xr: in-game menu grabbed ({} hand)", h == 0 ? "left" : "right");
+            break;
+        }
+    }
+    menu_grip_was = down;
+    if (menu_grab_hand < 0) {
+        return;
+    }
+    const ViewPose view = LatestViewPose();
+    if (!view.valid) {
+        return;
+    }
+    const Input::Vec3f head = ToInput(view.head).position;
+    Input::Vec3f at =
+        Input::Transform(in.hand[static_cast<std::size_t>(menu_grab_hand)].aim, menu_grab_local);
+    // Not into the head, nor out of reach of the beams' clicks.
+    const Input::Vec3f from_head = at - head;
+    const float d = Input::Length(from_head);
+    if (d > 1e-3f) {
+        at = head + from_head * (std::clamp(d, kMenuNearest, kMenuGrabFarthest) / d);
+    }
+    tab_menu.Move(ToXr(Input::Posef{Input::FaceViewer(at, head, {0, 1, 0}), at}));
 }
 
 // AzaharFrame keyboard: the window and the headset keyboard under it. The keyboard takes its
