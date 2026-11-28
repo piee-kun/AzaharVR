@@ -544,6 +544,7 @@ void QtConfig::ReadVrValues() {
     ReadGlobalSetting(Settings::values.vr_immersive_depth);   // AzaharFrame natural
     ReadGlobalSetting(Settings::values.vr_immersive_world_scale);
     ReadGlobalSetting(Settings::values.vr_immersive_follow_screen);
+    ReadGlobalSetting(Settings::values.vr_see_through_sky); // AzaharVR passthrough
     // AzaharFrame fixa: vr_motion_clarity (1.2.0's development builds) is no longer read or
     // written: it stays in the file as it is, for those builds.
     ReadGlobalSetting(Settings::values.vr_motion_clarity_immersive); // AzaharFrame projdef
@@ -767,6 +768,7 @@ void QtConfig::ReadVrValues() {
         ReadGlobalSetting(Settings::values.vr_face_buttons);
         ReadGlobalSetting(Settings::values.vr_controller_type); // AzaharVR pchelp
         ReadGlobalSetting(Settings::values.vr_background);
+        ReadGlobalSetting(Settings::values.vr_chroma_key_color); // AzaharVR passthrough
         ReadGlobalSetting(Settings::values.vr_show_stats);       // AzaharFrame vrvis
         ReadGlobalSetting(Settings::values.vr_stats_position);   // AzaharFrame statspos
         ReadGlobalSetting(Settings::values.vr_wrist_side);       // AzaharFrame kiu131
@@ -1431,6 +1433,7 @@ void QtConfig::SaveVrValues() {
     WriteGlobalSetting(Settings::values.vr_immersive_depth);   // AzaharFrame natural
     WriteGlobalSetting(Settings::values.vr_immersive_world_scale);
     WriteGlobalSetting(Settings::values.vr_immersive_follow_screen);
+    WriteGlobalSetting(Settings::values.vr_see_through_sky); // AzaharVR passthrough
     WriteGlobalSetting(Settings::values.vr_motion_clarity_immersive); // AzaharFrame projdef
     WriteGlobalSetting(Settings::values.vr_motion_clarity_normal);    // AzaharFrame fixa
     WriteGlobalSetting(Settings::values.vr_motion_clarity_match_bottom); // AzaharFrame fixa
@@ -1573,6 +1576,7 @@ void QtConfig::SaveVrValues() {
         WriteGlobalSetting(Settings::values.vr_face_buttons);
         WriteGlobalSetting(Settings::values.vr_controller_type); // AzaharVR pchelp
         WriteGlobalSetting(Settings::values.vr_background);
+        WriteGlobalSetting(Settings::values.vr_chroma_key_color); // AzaharVR passthrough
         WriteGlobalSetting(Settings::values.vr_show_stats);       // AzaharFrame vrvis
         WriteGlobalSetting(Settings::values.vr_stats_position);   // AzaharFrame statspos
         WriteGlobalSetting(Settings::values.vr_wrist_side);       // AzaharFrame kiu131

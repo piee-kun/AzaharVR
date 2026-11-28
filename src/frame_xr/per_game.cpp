@@ -66,6 +66,9 @@ bool WithSetting(Menu::Id id, F&& f) {
     case Id::FollowScreen: // AzaharFrame natural
         f(v.vr_immersive_follow_screen);
         return true;
+    case Id::SeeThroughSky: // AzaharVR passthrough
+        f(v.vr_see_through_sky);
+        return true;
     case Id::MotionClarity: // AzaharFrame flash; fixa: the Immersive section's, the Full modes
         f(v.vr_motion_clarity_immersive);
         return true;

@@ -59,8 +59,11 @@ constexpr std::array<f32, 4 * 4> MakeOrthographicMatrix(u32 width, u32 height) {
     // clang-format on
 }
 
-constexpr static std::array<vk::DescriptorSetLayoutBinding, 1> PRESENT_BINDINGS = {{
+// AzaharVR passthrough: binding 1, the top screens' See-Through Sky masks (the XR present shader
+// only; vk_sky_mask.h).
+constexpr static std::array<vk::DescriptorSetLayoutBinding, 2> PRESENT_BINDINGS = {{
     {0, vk::DescriptorType::eCombinedImageSampler, 3, vk::ShaderStageFlagBits::eFragment},
+    {1, vk::DescriptorType::eCombinedImageSampler, 2, vk::ShaderStageFlagBits::eFragment},
 }};
 
 bool IsLowRefreshRate() {
@@ -187,6 +190,7 @@ void RendererVulkan::PrepareRendertarget() {
         auto& texture = screen_infos[i].texture;
 
         const auto color_fill = fb_id == 0 ? regs_lcd.color_fill_top : regs_lcd.color_fill_bottom;
+        screen_infos[i].sky_mask = vk::ImageView{}; // AzaharVR passthrough
         if (color_fill.is_enabled) {
             screen_infos[i].image_view = texture.image_view;
             FillScreen(color_fill.AsVector(), texture);

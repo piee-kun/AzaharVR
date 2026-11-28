@@ -115,6 +115,7 @@ add_executable(tests
     frame_xr/toast_depth.cpp # AzaharFrame kiu2
     frame_xr/test_switches.cpp # AzaharFrame integ9
     frame_xr/foveation.cpp # AzaharVR foveation
+    frame_xr/passthrough.cpp # AzaharVR passthrough
     frame_xr/image_lag.cpp # AzaharFrame imglag
     frame_xr/kiu_range.cpp # AzaharFrame kiurange
     frame_xr/motion_clarity.cpp # AzaharFrame flash

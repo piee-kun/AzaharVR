@@ -51,6 +51,8 @@ public:
     DriverPicture Picture() const;
     /// FrameOutput::layer_shift for the eyes' pictures.
     float EdgeShift() const;
+    /// AzaharVR passthrough: Picture's alpha is 0 on the backmost layer (See-Through Sky).
+    bool Keyed() const;
 
 private:
     using DrawRange = void (*)(GBVideoRenderer*, int, int, int);
@@ -74,6 +76,9 @@ private:
     int32_t total_shift = 0;      ///< between the eyes
     int32_t background_shift = 0; ///< in `pixels`
     std::vector<uint32_t> pixels; ///< XBGR8888, alpha set after each frame
+    /// AzaharVR passthrough: See-Through Sky: the background's blank (and nothing beyond its edge),
+    /// 1 a pixel: its alpha is 0 after the frame while keyed.
+    mutable std::vector<uint8_t> keyed;
     std::vector<uint8_t> state;
     bool drawn = false;
     bool failed = false; ///< said so

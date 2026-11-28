@@ -303,7 +303,8 @@ bool DriverRunner::UpdateOptions(Common::AltCore::Capabilities& caps) {
 }
 
 void DriverRunner::SetEyes(const DriverPicture& left, const DriverPicture& right,
-                           const DriverPicture& game, float shift, FrameOutput& out) {
+                           const DriverPicture& game, float shift, FrameOutput& out,
+                           bool keyed) {
     if (!left.pixels || !right.pixels || !out.primary.HasPicture()) {
         return;
     }
@@ -313,6 +314,7 @@ void DriverRunner::SetEyes(const DriverPicture& left, const DriverPicture& right
     const bool shows = same_size && Shows(out.primary, game);
     out.primary_left = shows ? ToImage(left) : out.primary;
     out.primary_right = shows ? ToImage(right) : out.primary;
+    out.primary_left.keyed = out.primary_right.keyed = shows && keyed; // AzaharVR passthrough
     out.layer_shift = same_size ? shift : 0.0f;
 }
 

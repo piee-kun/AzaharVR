@@ -402,7 +402,8 @@ void GbCore::RunFrame(FrameOutput& out) {
     impl->driver.RunFrame(impl->input, out, impl->caps);
     impl->driver.SetEyes(impl->eyes[0].Picture(), impl->eyes[1].Picture(),
                          {impl->fb.data(), impl->width, impl->height, impl->stride},
-                         impl->eyes[1].EdgeShift(), out);
+                         impl->eyes[1].EdgeShift(), out,
+                         impl->eyes[0].Keyed() && impl->eyes[1].Keyed());
 }
 
 uint32_t GbCore::AudioSampleRate() const {

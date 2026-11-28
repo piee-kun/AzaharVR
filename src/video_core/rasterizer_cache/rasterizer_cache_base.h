@@ -123,7 +123,8 @@ public:
 
     /// Get the color and depth surfaces based on the framebuffer configuration
     FramebufferHelper<T> GetFramebufferSurfaces(bool using_color_fb, bool using_depth_fb,
-                                                bool invalidate_depth = true);
+                                                bool invalidate_depth = true,
+                                                bool writes_depth = false);
 
     /// Get a surface that matches a "texture copy" display transfer config
     SurfaceRect_Tuple GetTexCopySurface(const SurfaceParams& params);
@@ -217,7 +218,23 @@ private:
     /// Increase/decrease the number of surface in pages touching the specified region
     void UpdatePagesCachedCount(PAddr addr, u32 size, int delta);
 
+    /// AzaharVR passthrough: See-Through Sky (vr_see_through.h). A draw used this colour and
+    /// depth surface together.
+    void NoteSkyPair(SurfaceId color_id, SurfaceId depth_id);
+    /// After a display transfer's blit: the mask of its output, or none.
+    void MakeSkyMask(const SurfaceParams& src_params, SurfaceId dst_id,
+                     const SurfaceParams& dst_params, const TextureBlit& blit, bool flip);
+
 private:
+    /// AzaharVR passthrough: the depth surface each colour surface was last drawn with, and
+    /// whether a draw with depth came since its last display transfer.
+    struct SkyPair {
+        SurfaceId color_id;
+        SurfaceId depth_id;
+        bool drawn = false;
+    };
+    std::vector<SkyPair> sky_pairs;
+
     Memory::MemorySystem& memory;
     CustomTexManager& custom_tex_manager;
     Runtime& runtime;

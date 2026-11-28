@@ -69,6 +69,11 @@ public:
     /// Reserve): that swapchain, a small rect of it, 1 m square at the origin, to be collapsed by
     /// the caller. False until its image is released (a layer may not name it before then).
     bool HudPlaceholder(Quad& quad) const;
+    /// AzaharVR passthrough: "Background: Chroma Key": a quad of the key colour (`key_color`,
+    /// vr_chroma_key_color) behind every other layer, its pose in VIEW space (it fills the view).
+    /// Its own small swapchain, made the first time it is asked for. False until its image is
+    /// released.
+    bool KeyQuad(Runtime& rt, int key_color, Quad& quad);
 
     /// Any thread.
     void ShowToast(Toast kind);
@@ -126,6 +131,8 @@ private:
     /// The toasts and the passthrough layer's transparent square.
     Vis::AsyncOverlay toast_chain;
     Vis::AsyncOverlay backing_chain; ///< AzaharFrame flash: kBackingSize square, opaque black
+    Vis::AsyncOverlay key_chain; ///< AzaharVR passthrough: kBackingSize square, the key colour
+    int key_uploaded = -1;       ///< the key colour in key_chain, -1 none
     frame_xr::ui::Canvas atlas; ///< its pixels (the text rows are redrawn)
     std::vector<ToastFit::Box> row_boxes; ///< AzaharFrame menuux: each row's box (toast_fit.h)
     bool logged_unsupported = false;

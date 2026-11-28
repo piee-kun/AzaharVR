@@ -33,6 +33,9 @@ struct AltScreenImage {
     uint32_t layer = 0;
     uint32_t x = 0; ///< its first column
     std::weak_ptr<const void> alive{};
+    /// AzaharVR passthrough: See-Through Sky: alpha 0 is the backmost layer (pixels only), which
+    /// the Background shows through; else the alpha is ignored.
+    bool keyed = false;
 
     bool HasPicture() const {
         return (pixels != nullptr || image != 0) && width > 0 && height > 0;

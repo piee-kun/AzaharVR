@@ -71,6 +71,7 @@ constexpr Rule kRules[] = {
     {Id::DepthOn, Need::DepthPerScreen},
     {Id::DepthFollows, Need::DepthPerScreen},
     {Id::InvertDepth, Need::LayerDepth},
+    {Id::SeeThroughSky, Need::Any}, // AzaharVR passthrough: 3DS Immersive; else under Layer Depth
     {Id::DsTouchEnabled, Need::DsTouch},
     {Id::DsMicBlow, Need::MicBlow},
     {Id::DsLidToggle, Need::Lid},

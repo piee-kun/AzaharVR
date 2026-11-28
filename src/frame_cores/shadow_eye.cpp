@@ -10,6 +10,7 @@
 #include <cstring>
 
 #include "common/logging/log.h"
+#include "video_core/vr_see_through.h" // AzaharVR passthrough
 
 extern "C" {
 #include <mgba-util/audio-buffer.h>
@@ -113,6 +114,7 @@ bool ShadowEye::Start(mCore* game_, uint32_t width_, uint32_t height_) {
     pixels.assign(static_cast<std::size_t>(std::max<uint32_t>(base_w, width)) *
                       std::max<uint32_t>(base_h, height),
                   0);
+    keyed.assign(pixels.size(), 0); // AzaharVR passthrough
     core->setVideoBuffer(core, pixels.data(), width);
 
     if (!core->loadROM(core, rom)) {
@@ -195,10 +197,16 @@ void ShadowEye::Run(uint32_t keys) {
         mAudioBufferClear(sound);
     }
     const std::size_t count = static_cast<std::size_t>(width) * height;
+    const bool keying = Keyed(); // AzaharVR passthrough
     for (std::size_t i = 0; i < count; ++i) {
-        pixels[i] |= kOpaque;
+        pixels[i] = keying && keyed[i] ? pixels[i] & ~kOpaque : pixels[i] | kOpaque;
     }
     drawn = true;
+}
+
+bool ShadowEye::Keyed() const {
+    return core && depth > 0 &&
+           VideoCore::SeeThrough::CurrentMode() != VideoCore::SeeThrough::Mode::Off;
 }
 
 DriverPicture ShadowEye::Picture() const {
@@ -261,6 +269,18 @@ void ShadowEye::Hook(GBVideoRenderer* renderer, int start, int end, int y) {
 void ShadowEye::DrawLine(GBVideoRenderer* renderer, int start, int end, int y) const {
     draw_range(renderer, start, end, y);
     auto& software = *reinterpret_cast<GBVideoSoftwareRenderer*>(renderer);
+    // AzaharVR passthrough: See-Through Sky: the backmost layer is the background's blank, colour 0
+    // of its first palette (all of a Game Boy's background; one of a Game Boy Color's eight), left
+    // of the window; sprites and the window stay.
+    {
+        const bool has_window = GBRegisterLCDCIsWindow(software.lcdc) && software.hasWindow;
+        const int window_from = has_window ? software.wx + software.currentWx - 7 : end;
+        uint8_t* const keys = keyed.data() + static_cast<std::ptrdiff_t>(width) * y;
+        for (int x = std::max(start, 0); x < end && x < static_cast<int>(width); ++x) {
+            const uint32_t entry = software.row[x] & kPaletteMask;
+            keys[x] = x < window_from && entry == 0 ? 1 : 0;
+        }
+    }
     const int columns =
         Common::LayerDepth::EdgeColumns(total_shift) != 0 ? std::abs(background_shift) : 0;
     const int from =
@@ -283,6 +303,7 @@ void ShadowEye::DrawLine(GBVideoRenderer* renderer, int start, int end, int y) c
     for (int x = from; x < std::min(window_x, to); ++x) {
         if ((software.row[x] & kPaletteMask) < kSpritePalettes) {
             line[x] = Common::LayerDepth::kBeyond;
+            keyed[static_cast<std::size_t>(width) * y + x] = 1; // AzaharVR passthrough
         }
     }
 }

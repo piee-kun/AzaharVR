@@ -269,7 +269,8 @@ void GbaCore::RunFrame(FrameOutput& out) {
     impl->driver.RunFrame(impl->input, out, impl->caps);
     using Common::LayerDepth::Eye;
     impl->driver.SetEyes(impl->eyes.Picture(Eye::Left), impl->eyes.Picture(Eye::Right),
-                         impl->eyes.GamePicture(), impl->eyes.EdgeShift(), out);
+                         impl->eyes.GamePicture(), impl->eyes.EdgeShift(), out,
+                         impl->eyes.Keyed());
 }
 
 uint32_t GbaCore::AudioSampleRate() const {

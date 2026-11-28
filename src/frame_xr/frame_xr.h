@@ -330,7 +330,7 @@ enum class MenuSetting {
     ImmersiveOffsetReset,
     ShowStats,
     StatsPosition, ///< AzaharFrame statspos: `value` 0 In Front, 1 On Wrist
-    Background,
+    Background, ///< `value` 0 Black, 1 Passthrough, 2 Chroma Key (vr_background)
     FaceButtons,
     MotionControls,
     ShowControllers,
@@ -489,6 +489,9 @@ enum class MenuSetting {
     InvertDepth, ///< `value`: 0 Off, 1 On (invert_depth), per game too
     DepthOn,     ///< `value`: 0 both screens, 1 top, 2 bottom (ds_depth_on), per game too
     DepthFollows, ///< `value`: 0 the DS's screens, 1 the slots (ds_depth_by_slot), per game too
+    /// AzaharVR passthrough: `value` 0 Green, 1 Blue, 2 Magenta (vr_chroma_key_color, global)
+    KeyColor,
+    SeeThroughSky, ///< AzaharVR passthrough: `value` 0 or 1 (vr_see_through_sky), per game
 };
 struct MenuRequest {
     MenuCommand command = MenuCommand::Continue;

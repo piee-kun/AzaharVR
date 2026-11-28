@@ -22,6 +22,7 @@
 #include "frame_xr/ui/ui_canvas.h"
 #include "frame_xr/vis/autosave_label.h" // AzaharFrame autosave
 #include "frame_xr/vis/shader_badge.h"   // AzaharFrame shaderbadge
+#include "video_core/vr_see_through.h"      // AzaharVR passthrough: the key colours
 
 namespace FrameXr {
 
@@ -397,6 +398,8 @@ void Hud::Create(Runtime& rt) {
 void Hud::Destroy() {
     toast_chain.Destroy();
     backing_chain.Destroy(); // AzaharFrame flash
+    key_chain.Destroy();     // AzaharVR passthrough
+    key_uploaded = -1;
     shown_kind = -1;
     text_row_waiting = -1;
     badge_ready = false; // AzaharFrame shaderbadge
@@ -451,6 +454,42 @@ bool Hud::BackingImage(Quad& quad) const { // AzaharFrame flash
     quad.image_rect = {{0, 0},
                        {static_cast<int32_t>(kBackingSize), static_cast<int32_t>(kBackingSize)}};
     quad.flags = 0; // opaque (SteamVR: IgnoreTextureAlpha); its alpha is 1 anyway
+    return true;
+}
+
+bool Hud::KeyQuad(Runtime& rt, int key_color, Quad& quad) { // AzaharVR passthrough
+    if (!key_chain.Valid()) {
+        if (key_uploaded == -2 || !rt.vulkan ||
+            !key_chain.Create(rt.session, rt.vulkan->Device(), rt.vulkan->PhysicalDevice(),
+                              rt.vulkan->QueueFamily(), rt.queue_lock, rt.swapchain_format,
+                              kBackingSize, kBackingSize)) {
+            key_uploaded = -2; // not tried again this session
+            return false;
+        }
+        key_uploaded = -1;
+    }
+    if (key_uploaded != key_color) {
+        const auto rgba = VideoCore::SeeThrough::KeyColorBytes(key_color);
+        std::vector<uint8_t> px(kBackingSize * kBackingSize * 4);
+        for (std::size_t i = 0; i < px.size(); i += 4) {
+            std::memcpy(&px[i], rgba.data(), 4);
+        }
+        key_chain.Upload(px.data());
+        key_uploaded = key_color;
+    }
+    key_chain.Poll();
+    if (!key_chain.HasImage()) {
+        return false;
+    }
+    quad = Quad{};
+    quad.swapchain = key_chain.Handle();
+    quad.image_rect = {{0, 0},
+                       {static_cast<int32_t>(kBackingSize), static_cast<int32_t>(kBackingSize)}};
+    // 10 m ahead, 200 m square: past the edge of any headset's view.
+    quad.pose = {{0.0f, 0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, -10.0f}};
+    quad.size = {200.0f, 200.0f};
+    quad.eye = XR_EYE_VISIBILITY_BOTH;
+    quad.flags = 0; // opaque
     return true;
 }
 
