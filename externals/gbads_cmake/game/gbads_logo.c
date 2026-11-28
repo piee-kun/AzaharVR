@@ -65,7 +65,13 @@ static FILE* gds_logo_fopen(const char* path, const char* mode) {
     return fopen(path, mode);
 }
 
-/* GBADS_SYNC would do the work on the caller's thread, GBADS_LOGO_DEBUG writes more files */
+/* GBADS_SYNC would do the work on the caller's thread, GBADS_LOGO_DEBUG writes more files.
+ * Push/pop fopen and rename so Windows' /FI win32_posix.h (wp_fopen / wp_rename) stays intact
+ * after logo.c for gds_logo_read and gds_logo_rename. */
+#pragma push_macro("fopen")
+#pragma push_macro("rename")
+#undef fopen
+#undef rename
 #define getenv(n) ((char*) 0)
 #define fprintf gds_logo_fprintf
 #define fopen(p, m) gds_logo_fopen((p), (m))
@@ -79,6 +85,8 @@ static FILE* gds_logo_fopen(const char* path, const char* mode) {
 #undef fprintf
 #undef fopen
 #undef rename
+#pragma pop_macro("rename")
+#pragma pop_macro("fopen")
 
 #define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION

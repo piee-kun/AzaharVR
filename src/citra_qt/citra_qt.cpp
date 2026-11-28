@@ -4090,8 +4090,8 @@ void GMainWindow::ApplyAltSettings() {
     alt_core_host->SetDriverOption(Option::MapRefresh, v.gba_map_refresh.GetValue());
     if (caps.layer_depth) {
         Common::LayerDepth::Get().inverted = Settings::RunningGraphics().invert_depth.GetValue();
-    Common::LayerDepth::Get().edge_mode = static_cast<Common::LayerDepth::EdgeMode>(
-        Settings::RunningGraphics().depth_edges.GetValue());
+        Common::LayerDepth::Get().edge_mode = static_cast<Common::LayerDepth::EdgeMode>(
+            Settings::RunningGraphics().depth_edges.GetValue());
         alt_core_host->SetDepthOn(Settings::RunningGraphics().depth_on.GetValue(),
                                   Settings::RunningGraphics().depth_by_slot.GetValue());
         alt_core_host->SetDs3dDepth(Settings::RunningGraphics().ds_3d_depth.GetValue());

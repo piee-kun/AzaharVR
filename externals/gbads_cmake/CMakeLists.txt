@@ -323,6 +323,7 @@ if ((CMAKE_SYSTEM_NAME STREQUAL "Linux" OR WIN32) AND EXISTS "${GBADS_SRC_DIR}/s
     target_compile_definitions(gbads_game PRIVATE
         GBADS_VERSION="${GBADS_VERSION_STR}"
         _GNU_SOURCE
+        stbi_write_png=gds_stbi_write_png
     )
     set_target_properties(gbads_game PROPERTIES
         C_STANDARD 11

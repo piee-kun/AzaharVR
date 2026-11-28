@@ -16,7 +16,7 @@
 extern "C" {
 #include "emu.h"
 #include "profiles.h"
-#include <zlib.h>
+uint32_t doCrc32(const void* buf, size_t size);
 }
 
 namespace FrameCores {
@@ -46,9 +46,9 @@ std::string ResolveCodelessCode(const std::string& path) {
     }
     std::string resolved;
     if (profile_codeless_size(static_cast<long long>(rom_size))) {
-        const uLong crc = crc32(0L, rom, static_cast<uInt>(rom_size));
+        const uint32_t crc = doCrc32(rom, rom_size);
         const auto lock = LockProfiles();
-        if (const char* code = profile_codeless(static_cast<uint32_t>(crc))) {
+        if (const char* code = profile_codeless(crc)) {
             resolved = code;
         }
     }
