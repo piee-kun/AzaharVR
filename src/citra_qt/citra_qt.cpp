@@ -262,7 +262,7 @@ QPushButton* g_frame_vr_button = nullptr;
 // AzaharFrame polish: its partner in VR, "FLAT", in the same place (right of Volume) while
 // Azahar's window shows in the headset; the in-game menu's Switch to Flat does the same.
 QPushButton* g_frame_flat_button = nullptr;
-// Flat-screen stereoscopic 3D toggle (cycles 2D -> SBS -> SBS FULL), shown only while flat.
+// Flat-screen stereoscopic 3D toggle (cycles 2D -> SBS -> SBS Full), shown only while flat.
 QPushButton* g_frame_sbs_button = nullptr;
 void UpdateFrameSbsButton() {
     if (!g_frame_sbs_button) {
@@ -280,7 +280,7 @@ void UpdateFrameSbsButton() {
             QStringLiteral("QPushButton { font-weight: bold; color: #1a9fff; }"));
         break;
     case Settings::StereoRenderOption::SideBySideFull:
-        g_frame_sbs_button->setText(QStringLiteral("SBS FULL"));
+        g_frame_sbs_button->setText(QStringLiteral("SBS Full"));
         g_frame_sbs_button->setStyleSheet(
             QStringLiteral("QPushButton { font-weight: bold; color: #1a9fff; }"));
         break;
@@ -2769,7 +2769,7 @@ void GMainWindow::InitializeWidgets() {
     g_frame_sbs_button->setObjectName(QStringLiteral("GraphicsAPIStatusBarButton"));
     g_frame_sbs_button->setFocusPolicy(Qt::NoFocus);
     g_frame_sbs_button->setToolTip(
-        tr("Stereoscopic 3D Mode (cycles 2D / Side by Side / Side by Side Full Width)"));
+        tr("Stereoscopic 3D: 2D, Side by Side or Side by Side Full Width"));
     connect(g_frame_sbs_button, &QPushButton::clicked, this, [this] {
         const auto current = Settings::values.render_3d.GetValue();
         Settings::StereoRenderOption next = Settings::StereoRenderOption::Off;
