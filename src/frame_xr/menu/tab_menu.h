@@ -113,6 +113,7 @@ enum class Id : int {
     AutosaveEvery, ///< a slider of kAutosaveEvery's stops (index 0 to 4), per game
     AutosaveKeep,  ///< a slider, 1 to 10, per game
     Background, ///< index of BackgroundOptions (vr_background: Black, Passthrough, Chroma Key)
+    MenuPausesGame, ///< AzaharVR: a switch (vr_menu_pauses_game, global)
     /// AzaharVR passthrough: Key Color (vr_chroma_key_color, global), only while the Background
     /// is Chroma Key
     KeyColor,
@@ -559,6 +560,7 @@ struct MenuModel {
     // Settings
     int scope = 0; ///< 0 Global, 1 Per-Game (AzaharFrame autosave: the menu opens on Per-Game)
     int background = 0; ///< vr_background's value (0 Black, 1 Passthrough, 2 Chroma Key)
+    bool menu_pauses_game = true; ///< AzaharVR: vr_menu_pauses_game
     bool passthrough_ok = true; ///< AzaharVR passthrough: the runtime offers Passthrough
     int key_color = 0;          ///< AzaharVR passthrough: vr_chroma_key_color
     bool see_through_sky = false; ///< AzaharVR passthrough: vr_see_through_sky

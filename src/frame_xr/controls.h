@@ -287,8 +287,12 @@ private:
     /// screens-only, so the grips do what the Frame's do in a game. B or Menu: the menu again.
     bool move_screens_mode = false;
     bool move_screens_pending = false; ///< the button was pressed (acted on after the menu's frame)
+    /// AzaharVR menugrab: started by a Frame grip on a screen over the menu, which ends it when
+    /// let go (no button, no hint).
+    bool move_screens_by_grip = false;
+    bool move_screens_grip_start = false; ///< move_screens_pending is a grip's (MoveMenuByGrip)
     Input::MoveScreensInput move_input;
-    void StartMoveScreens();
+    void StartMoveScreens(bool by_grip = false);
     void EndMoveScreens(bool to_menu);
     void MoveScreensFrame(Runtime& runtime, const FrameInfo& info, const Input::InputFrame& in,
                           bool have_input, std::vector<Quad>& layers);

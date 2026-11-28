@@ -1927,8 +1927,12 @@ GMainWindow::GMainWindow(Core::System& system_)
                     }
                     // Which one is open: the Flat menu (flat) or the in-game menu (VR).
                     static bool flat = false;
+                    // AzaharVR: Menu Pauses Game (global): off, the in-game menu leaves the game
+                    // running. What this opening did is what its closing undoes.
+                    static bool pausing = true;
                     if (open) {
                         flat = !FrameXr::VrShowing();
+                        pausing = flat || Settings::values.vr_menu_pauses_game.GetValue();
                     }
                     // AzaharFrame savestate: closed with a notice unanswered: its "no", before the
                     // game resumes (a half-loaded state stops the game here)
@@ -1949,7 +1953,9 @@ GMainWindow::GMainWindow(Core::System& system_)
                         if (open) { // of the moment it opened
                             FrameRequestAutosave(Core::Autosave::Reason::MenuOpen);
                         }
-                        PauseAltGame(open);
+                        if (pausing) {
+                            PauseAltGame(open);
+                        }
                         if (open) {
                             FramePushMenuInfo();
                             FramePushAltCheats();
@@ -1970,10 +1976,11 @@ GMainWindow::GMainWindow(Core::System& system_)
                     // (asked before the pause; the emulation thread makes it at its next pass)
                     const bool autosave =
                         open && !flat && FrameRequestAutosave(Core::Autosave::Reason::MenuOpen);
-                    if (open && (AltGameRunning() || emu_thread->IsRunning()) && !game_paused()) {
+                    if (open && pausing && (AltGameRunning() || emu_thread->IsRunning()) &&
+                        !game_paused()) {
                         OnPauseGame();
                     }
-                    if (autosave) {
+                    if (autosave && pausing) { // running: its next pass makes it
                         // Paused now: one pass to serialize it, then a frame for its picture.
                         system.frame_limiter.AdvanceFrame();
                         auto* t = new QTimer(this);
@@ -2098,9 +2105,9 @@ GMainWindow::GMainWindow(Core::System& system_)
                                       : "closed");
                     } else {
                         LOG_INFO(Frontend, "xr: in-game menu {}",
-                                 open ? "open, game paused" : "closed");
+                                 !open ? "closed" : pausing ? "open, game paused" : "open, game running");
                     }
-                    if (!open && emulation_running && game_paused()) {
+                    if (!open && pausing && emulation_running && game_paused()) {
                         OnResumeGame(false);
                     }
                     if (!open) {
@@ -6217,6 +6224,9 @@ void GMainWindow::FrameMenuRequest(const FrameXr::MenuRequest& r) {
         break;
     case S::Background:
         set(v.vr_background, u);
+        break;
+    case S::MenuPausesGame: // AzaharVR
+        set(v.vr_menu_pauses_game, r.value != 0);
         break;
     case S::KeyColor: // AzaharVR passthrough
         set(v.vr_chroma_key_color, u);

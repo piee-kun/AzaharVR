@@ -79,6 +79,7 @@ constexpr Rule kRules[] = {
     {Id::ImportSave, Need::SaveImport},
     // Settings, General
     {Id::Background, Need::Any},
+    {Id::MenuPausesGame, Need::Any}, // AzaharVR
     {Id::WindowScale, Need::Any},
     {Id::FastForwardSpeed, Need::Any},
     {Id::FastForwardAudio, Need::Any},

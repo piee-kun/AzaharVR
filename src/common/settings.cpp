@@ -329,6 +329,7 @@ void RestoreGlobalState(bool is_powered_on) {
     values.vr_controller_type.SetGlobal(true); // AzaharVR pchelp
     values.vr_motion_controls.SetGlobal(true); // AzaharFrame
     values.vr_background.SetGlobal(true);      // AzaharFrame
+    values.vr_menu_pauses_game.SetGlobal(true); // AzaharVR
     values.vr_chroma_key_color.SetGlobal(true); // AzaharVR passthrough
     values.vr_show_controllers.SetGlobal(true); // AzaharFrame vrvis
     values.vr_show_stats.SetGlobal(true);       // AzaharFrame vrvis

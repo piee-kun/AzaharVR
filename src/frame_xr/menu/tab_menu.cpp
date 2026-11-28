@@ -527,6 +527,7 @@ std::vector<Row> AllRowsFor(Tab tab, const MenuModel& m, SettingsSection section
             // AzaharFrame kiu2: a menu button, as Normal Speed (Experimental) does not fit a
             // segment (four choices beside the label).
             rows.push_back(row(Id::FastForwardAudio, RowKind::MenuButton, m.fast_forward_audio)); // ffaudio
+            rows.push_back(row(Id::MenuPausesGame, RowKind::Switch, 0, m.menu_pauses_game)); // AzaharVR
             // AzaharFrame autosave: the Saves group (the game's values in Per-Game); Every and
             // Keep greyed while Autosave is off.
             rows.push_back(row(Id::SavesHeader, RowKind::Header));
@@ -2058,6 +2059,8 @@ std::string LabelFor(Id id) {
         return "Quick Menu";
     case Id::LayerDepth:
         return "Layer Depth";
+    case Id::MenuPausesGame: // AzaharVR
+        return "Menu Pauses Game";
     case Id::Ds3dDepth:
         return "3D Depth";
     case Id::InvertDepth:
@@ -2187,6 +2190,9 @@ std::string ExplainFor(Id id) {
     case Id::SeeThroughSky:
         return "Shows the Background where the game draws only its sky, so its world sits in "
                "your room.";
+    case Id::MenuPausesGame: // AzaharVR
+        return "Off: the game keeps running while the menu is open, so you see changes as you "
+               "make them.";
     case Id::LayerDepth:
         return "Gives DS, GBA and Game Boy games depth: each layer of the picture sits at its own "
                "distance, the background farthest back. Higher spreads them apart.";
