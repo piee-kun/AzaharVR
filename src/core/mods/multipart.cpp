@@ -19,6 +19,7 @@
 #endif
 #include <fmt/format.h>
 #include "common/request_path.h"
+#include "common/quest_ca_bundle.h"
 #ifdef _WIN32 // AzaharVR
 #include "common/windows_ca_bundle.h"
 #endif
@@ -300,7 +301,11 @@ PriorityBackend RealPriorityBackend() {
 #ifdef __linux__
     b.thread_id = [] { return static_cast<int>(::syscall(SYS_gettid)); };
     b.set_priority = [](int which, int who, int priority) {
+#ifdef __ANDROID__
+        return ::setpriority(which, static_cast<id_t>(who), priority);
+#else
         return ::setpriority(static_cast<__priority_which_t>(which), static_cast<id_t>(who), priority);
+#endif
     };
     b.set_io_priority = [](int which, int who, int ioprio) {
         return static_cast<long>(::syscall(SYS_ioprio_set, which, who, ioprio));
@@ -342,6 +347,8 @@ namespace {
 const char* CaBundle() {
 #ifdef _WIN32 // AzaharVR: no such file on Windows (common/windows_ca_bundle.h)
     return Common::WindowsCaBundle();
+#elif defined(AZAHARVR_QUEST) // AzaharVR: nor on Android (common/quest_ca_bundle.h)
+    return Common::QuestCaBundle();
 #else
     static constexpr std::array<const char*, 4> candidates{
         "/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt", "/etc/ssl/cert.pem",

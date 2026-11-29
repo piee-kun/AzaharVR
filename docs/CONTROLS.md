@@ -55,12 +55,16 @@ The face buttons always go by their labels. The grips are L and R, so screens mo
 | Left trigger | ZL | Aimed at the Secondary Screen it is a touch instead |
 | Right trigger | ZR | The same |
 | Left stick | Circle Pad | |
-| Left stick click | Switch Circle Pad / D-pad | In D-pad mode the left stick is the D-pad |
+| Left stick click, tap | Hide or Show Secondary Screen | As on the Steam Frame |
+| Left stick click, held for 1 second | Switch Circle Pad / D-pad | In D-pad mode the left stick is the D-pad |
 | Right stick | C-Stick | |
-| Right stick click | Select | |
+| Right stick click, tap | Select | |
+| Right stick click, held for 1 second | Swap Screens | |
+| Right stick click, tap, in a Kid Icarus battle in Angel's Aim | Switch between First Person and Third Person | **R3**: **Swap Screens** gives Swap Screens back |
+| Right stick click, held for 1 second, in Angel's Aim | In-game menu, on its **Settings** tab | |
 | **Menu** (left controller), tap | Start | |
 | **Menu**, held for 1 second | In-game menu | |
-| Both stick clicks together | Same as **Menu** | For when SteamVR keeps the **Menu** button |
+| Both stick clicks together | Same as **Menu** | On a PC, for when SteamVR keeps the **Menu** button. Standalone: held for 1 second, Screen Layout |
 | Hold **Menu**, then the right grip | Quick Save | |
 | Hold **Menu**, then hold the left grip for half a second | Quick Load | |
 | Hold **Menu**, then the right trigger | Fast Forward on or off | |
@@ -80,8 +84,12 @@ The face buttons always go by their labels. The grips are L and R, so screens mo
 | Left stick | Circle Pad | |
 | Left trackpad press | D-pad | Press up, down, left or right of the middle |
 | Left stick click, tap | Hide or Show Secondary Screen | As on the Steam Frame |
+| Left stick click, held for 1 second | Screen Layout | As on the Steam Frame |
 | Right stick | C-Stick | |
-| Right stick click | Select | |
+| Right stick click, tap | Select | |
+| Right stick click, held for 1 second | Swap Screens | |
+| Right stick click, tap, in a Kid Icarus battle in Angel's Aim | Switch between First Person and Third Person | **R3**: **Swap Screens** gives Swap Screens back |
+| Right stick click, held for 1 second, in Angel's Aim | In-game menu, on its **Settings** tab | |
 | Right trackpad press, tap | Start | |
 | Right trackpad press, held for 1 second | In-game menu | |
 | Hold the right trackpad, then the right grip | Quick Save | |

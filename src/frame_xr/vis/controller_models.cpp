@@ -224,6 +224,36 @@ bool ReadSchemeModels(ControllerScheme scheme, std::array<ModelFile, 2>& files,
                                 FileUtil::GetUserPath(FileUtil::UserPath::CacheDir) +
                                     "controller-models",
                                 files, error);
+#elif defined(AZAHARVR_QUEST)
+    const SchemeModelFolders& folders = SchemeModels(scheme);
+    const char* names[2] = {folders.left, folders.right};
+    std::vector<std::string> dirs;
+    dirs.push_back(FileUtil::GetUserPath(FileUtil::UserPath::UserDir) + "controller-models/");
+    dirs.push_back(FileUtil::GetUserPath(FileUtil::UserPath::CacheDir) + "controller-models/");
+    if (const char* art = std::getenv("AZAHARFRAME_ART"); art && *art) {
+        dirs.push_back(std::string(art) + "/controller-models/");
+    }
+    for (int h = 0; h < 2; h++) {
+        const std::string filename = std::string(names[h]) + ".model";
+        std::string found;
+        for (const std::string& dir : dirs) {
+            const std::string candidate = dir + filename;
+            if (FileUtil::Exists(candidate)) {
+                found = candidate;
+                break;
+            }
+        }
+        if (found.empty()) {
+            error = filename + ": not found in controller-models";
+            return false;
+        }
+        std::string why;
+        if (!LoadModelFile(found, files[h], why)) {
+            error = found + ": " + why;
+            return false;
+        }
+    }
+    return true;
 #else
     error = "only the Steam Frame's controllers are drawn on the Frame";
     return false;
@@ -981,6 +1011,22 @@ namespace {
 bool ReadFiles(std::array<ModelFile, 2>& files) {
     std::string error;
     if (!ReadControllerModels(files, error)) {
+#ifdef AZAHARVR_QUEST
+        // No Frame controllers here and none drawn: an empty model each, so the pass can still
+        // draw the weapon in hand.
+        for (ModelFile& f : files) {
+            f = {};
+            f.version = 1;
+            f.flags = kModelFlagAimSpace | kModelFlagFlatSurface;
+            f.vertices.assign(3 * kModelVertexFloats, 0.0f);
+            f.indices = {0, 1, 2};
+            f.tex_width = f.tex_height = 1;
+            f.colour.assign(4, 0);
+            f.surface.assign(4, 0);
+        }
+        LOG_INFO(Frontend, "xr: controller models: none ({}); the weapon in hand only", error);
+        return true;
+#endif
         LOG_WARNING(Frontend, "xr: controller models: {} (only the beams are drawn; "
                               "azahar --frame-controller-models makes them)",
                     error);
@@ -1662,6 +1708,9 @@ void ControllerModels::DrawBlankSecond() {
 }
 
 void ControllerModels::SetScreensMode(bool on, float scale) {
+#ifdef AZAHARVR_QUEST
+    on = false; // the screens stay the compositor's quads
+#endif
     screens_mode = on;
     screens_scale = scale;
 }

@@ -327,7 +327,8 @@ bool VrUi::Create(Runtime& rt) {
             std::memory_order_relaxed);
     }
     actions_ok = actions.Create(rt.instance, rt.HasExtension(Input::Actions::kFrameControllerExtension),
-                                rt.HasExtension("XR_HTC_vive_focus3_controller_interaction")); // AzaharVR
+                                rt.HasExtension("XR_HTC_vive_focus3_controller_interaction"),
+                                rt.HasExtension(XR_META_TOUCH_CONTROLLER_PLUS_EXTENSION_NAME)); // AzaharVR
     cylinder_ok = rt.HasExtension(XR_KHR_COMPOSITION_LAYER_CYLINDER_EXTENSION_NAME); // AzaharFrame curve
     if (actions_ok) {
         actions_ok = actions.Attach(rt.session);
@@ -950,6 +951,9 @@ void VrUi::EnterMenu() {
     const Input::Posef pose{Input::FaceViewer(at, head, {0, 1, 0}), at};
     mirror.Place(ToXr(pose), kMenuWidthPerMetre * d);
     tab_menu.Open(ToXr(pose), kMenuWidthPerMetre * d, visuals.MenuStats()); // AzaharFrame tabmenu
+    if (std::exchange(menu_on_settings, false)) {
+        tab_menu.ShowSettings();
+    }
     menu_hold = {}; // Menu is still held from opening: a new hold closes the menu
     view_hold = {};
     menu_grab_hand = -1; // AzaharVR menugrab
@@ -1771,21 +1775,24 @@ void VrUi::Frame(Runtime& rt, const FrameInfo& info, std::vector<Quad>& layers) 
     if (rt.profile_changes != profile_changes_seen) {
         profile_changes_seen = rt.profile_changes;
         const std::string profile = actions_ok ? actions.CurrentProfile(info.session) : std::string{};
-        detected_scheme = Common::FrameProduct::kPc ? Input::SchemeForProfile(profile)
-                                                    : Input::ControllerScheme::Frame;
+        detected_scheme = Common::FrameProduct::kHasControllerSchemes
+                              ? (profile.empty() && Common::FrameProduct::kQuest
+                                     ? Input::ControllerScheme::Touch
+                                     : Input::SchemeForProfile(profile))
+                              : Input::ControllerScheme::Frame;
         LOG_INFO(Frontend, "xr: controllers: {} -> the {} scheme",
                  profile.empty() ? std::string{"none"} : profile,
                  Input::SchemeTable(detected_scheme).name);
         controller_type_seen = ~0u; // choose again (below)
     }
-    // AzaharVR pchelp: the Controllers setting (PC builds) over the profile's scheme, for the
-    // input, the controls help and Edit Controls.
+    // AzaharVR pchelp: the Controllers setting (PC and Quest builds) over the profile's scheme,
+    // for the input, the controls help and Edit Controls.
     if (const uint32_t type = Settings::values.vr_controller_type.GetValue();
         type != controller_type_seen) {
         controller_type_seen = type;
         const Input::ControllerScheme scheme =
-            Input::ChosenScheme(type, detected_scheme, Common::FrameProduct::kPc);
-        if (Common::FrameProduct::kPc) {
+            Input::ChosenScheme(type, detected_scheme, Common::FrameProduct::kHasControllerSchemes);
+        if (Common::FrameProduct::kHasControllerSchemes) {
             LOG_INFO(Frontend, "xr: controllers: Controllers {}: the {} scheme",
                      Input::ControllerTypeName(type), Input::SchemeTable(scheme).name);
         }
@@ -2683,6 +2690,18 @@ void VrUi::GameFrame(Runtime& rt, const FrameInfo& info, const Input::InputFrame
             bridge.pc().SetDpadMode(LoadDpadMode(dpad_mode_title));
         }
     }
+    // AzaharFrame kiucam: what the right stick click does in Angel's Aim.
+    const Kiu::CameraTap::Now tap_now{
+        .first_person = Kiu::FirstPerson::On(),
+        .battle = Kiu::FirstPerson::Battle(),
+        .cutscene = Kiu::FirstPerson::Cutscene(),
+        .paused = Kiu::CameraTap::g_ui.paused.load(std::memory_order_relaxed),
+        .game_menu = Kiu::CameraTap::g_ui.menu.load(std::memory_order_relaxed),
+        .swapped = screen_view.bottom_focus(),
+        .setting = Settings::values.vr_kiu_stick_click.GetValue()};
+    if (bridge.pc().active()) {
+        bridge.pc().SetAngelsAim(tap_now.first_person, Kiu::CameraTap::IsR3(tap_now));
+    }
     // AzaharFrame pads: the other gamepads play too (the raw `in` tells Steam's echo of the Frame).
     const Input::MapperOutput& out =
         bridge.Process(game_in, panels, &in, &mouse_frame, &reticle_sample, &gyro_aim_frame);
@@ -2690,7 +2709,7 @@ void VrUi::GameFrame(Runtime& rt, const FrameInfo& info, const Input::InputFrame
     if (bridge.pc_out().dpad_mode_changed) { // AzaharVR: the left stick click (Touch, Focus 3)
         const bool dpad = bridge.pc().dpad_mode();
         SaveDpadMode(dpad_mode_title, dpad);
-        ShowToastText(dpad ? "Left Stick: D-Pad" : "Left Stick: Circle Pad");
+        ShowToast(dpad ? Toast::LeftStickDpad : Toast::LeftStickCirclePad);
         LOG_INFO(Frontend, "xr: the left stick is the {} now", dpad ? "D-pad" : "Circle Pad");
     }
     // AzaharFrame kiuwrist: each touch of the wrist screen, where it lands in the Secondary
@@ -2936,14 +2955,6 @@ void VrUi::GameFrame(Runtime& rt, const FrameInfo& info, const Input::InputFrame
         Input::ScreenView::Effect effect;
         // AzaharFrame kiu1s: in one of Kid Icarus's menus both screens are shown and stay so.
         const bool shown_by_menu = Immersive::GameMenu() && !screen_view.bottom_focus();
-        const Kiu::CameraTap::Now tap_now{
-            .first_person = Kiu::FirstPerson::On(),
-            .battle = Kiu::FirstPerson::Battle(),
-            .cutscene = Kiu::FirstPerson::Cutscene(),
-            .paused = Kiu::CameraTap::g_ui.paused.load(std::memory_order_relaxed),
-            .game_menu = Kiu::CameraTap::g_ui.menu.load(std::memory_order_relaxed),
-            .swapped = screen_view.bottom_focus(),
-            .setting = Settings::values.vr_kiu_stick_click.GetValue()};
         if (shown_by_menu && (cmd.toggle_bottom || cmd.toggle_other_screen)) {
             LOG_INFO(Frontend, "xr: the bottom screen stays shown in the game's menus");
         } else if (cmd.toggle_bottom) {
@@ -3185,7 +3196,10 @@ void VrUi::GameFrame(Runtime& rt, const FrameInfo& info, const Input::InputFrame
     if (cmd.menu_toggle) {
         std::scoped_lock lock{hooks_mutex};
         if (hooks.toggle_menu) {
-            LOG_INFO(Frontend, "xr: Menu held, opening the in-game menu");
+            const bool settings = bridge.pc_out().open_settings;
+            menu_on_settings = settings;
+            LOG_INFO(Frontend, "xr: {} held, opening the in-game menu",
+                     settings ? "right stick click" : "Menu");
             hooks.toggle_menu();
         }
     }

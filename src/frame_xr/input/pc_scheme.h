@@ -39,6 +39,10 @@ struct PcSchemeConfig {
     float click_max_deflection = 0.5f;
     int64_t menu_hold_ns = 1'000'000'000; ///< the Menu role held this long: the VR menu
     int64_t menu_tap_max_ns = 300'000'000; ///< only a shorter press is Start (a tap)
+    /// Standalone headsets: both stick clicks held are Cycle Screen Layout (the Menu button is the
+    /// app's there, so they are not the Menu role).
+    bool both_clicks_layout = kStandaloneMenuButton;
+    int64_t stick_click_hold_ns = 1'000'000'000; ///< stick click hold duration (matches Frame)
     int64_t pulse_ns = 100'000'000; ///< Start and Select are held this long after a tap
     int64_t quick_load_hold_ns = 500'000'000; ///< Menu + the left grip held this long
     int64_t quick_cooldown_ns = 1'000'000'000; ///< between two chord actions
@@ -55,9 +59,15 @@ struct PcSchemeOut {
     bool toggle_fast_forward = false;
     /// The left stick click switched the left stick (dpad_mode() is the new mode).
     bool dpad_mode_changed = false;
-    /// Index: a tap of the left stick click hides or shows the screen not in focus, as on the
-    /// Frame (its D-pad is the trackpad, so the click is free).
+    /// Index / standalone Quest: a tap of the left stick click hides or shows the screen not in
+    /// focus, as on the Frame.
     bool toggle_other_screen = false;
+    /// Hold right stick click: swaps Primary and Secondary screens.
+    bool swap_screens = false;
+    /// Angel's Aim: hold right stick click: the VR menu on its Settings tab.
+    bool open_settings = false;
+    /// Hold both stick clicks (when the Menu button is dedicated): cycles screen layout.
+    int cycle_layout = 0;
 };
 
 class PcScheme {
@@ -79,6 +89,14 @@ public:
 
     /// See above. With the Frame's scheme it returns `in` and `out` stays empty.
     InputFrame Game(const InputFrame& in, PcSchemeOut& out);
+
+    /// Angel's Aim, set before Game each frame: the right stick click's hold opens Settings (no Swap
+    /// Screens), and its tap is R3 (the swap_screens command, which CameraTap makes First or
+    /// Third Person) while `tap_is_r3`; else the tap stays Select.
+    void SetAngelsAim(bool on, bool tap_is_r3) {
+        angels_aim_ = on;
+        tap_is_r3_ = on && tap_is_r3;
+    }
 
     /// Puts the scheme's part (Game's `out`) into the Mapper's output.
     static void Merge(const PcSchemeOut& pc, MapperOutput& out);
@@ -107,14 +125,22 @@ private:
     PcSchemeConfig config_;
     ControllerScheme scheme_ = ControllerScheme::Frame;
     bool dpad_mode_ = false;
+    bool angels_aim_ = false;
+    bool tap_is_r3_ = false;
 
     // Normalize
     bool right_pad_down_ = false;
     bool left_pad_down_ = false;
     std::array<bool, kNumHands> click_down_{};
     std::array<bool, kNumHands> click_ignored_{}; ///< started with the stick pushed over
+    std::array<int64_t, kNumHands> click_since_ns_{};
+    std::array<bool, kNumHands> click_hold_fired_{};
     bool both_clicks_ = false; ///< both were down together during this press
-    std::array<bool, kNumHands> tap_{}; ///< a single click was let go this frame
+    int64_t both_since_ns_ = 0;
+    bool both_hold_fired_ = false;
+    std::array<bool, kNumHands> tap_{};  ///< a single click was let go this frame
+    std::array<bool, kNumHands> hold_{}; ///< a single click reached hold duration this frame
+    bool both_hold_ = false;             ///< both clicks reached hold duration this frame
 
     // Game
     std::array<bool, kNumHands> grip_down_{};
