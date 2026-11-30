@@ -7,9 +7,10 @@ Azahar VR now runs standalone on the Meta Quest, with a VIVE XR Elite build too.
 - Standalone APKs: 3DS, DS, GBA and GB/GBC games, with no PC.
 - Tested on a Quest 2. The Quest 3, 3S and Pro should work. The XR Elite build is untested.
 - **Passthrough** works as the **Background**.
-- **Internal Resolution** starts at 2x for 3DS and DS games. **Dynamic Resolution** steps down faster.
+- **Internal Resolution** starts at 2x for 3DS and DS games.
 - **Angel's Aim** works, with **60 FPS** off by default. On a Quest 2, keep Kid Icarus: Uprising at 2x.
 - Cheats, mods, texture packs and covers download in the app.
+- Updates install from the app: **Update** when a new version is out.
 
 ## Quest, XR Elite and Index controllers (PC too)
 
@@ -19,9 +20,8 @@ Azahar VR now runs standalone on the Meta Quest, with a VIVE XR Elite build too.
 
 ## Known issues (Quest and XR Elite)
 
-- Mods and texture packs in `.7z` or `.rar` files don't install.
 - The controllers aren't drawn, only their beams.
-- No check for updates, and no **Send Report**: use **Save Report**.
+- No **Send Report**: use **Save Report**.
 
 ## Download
 
