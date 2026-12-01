@@ -120,7 +120,7 @@ while true; do
       -v "$REPO:/src-ro:ro" "${EXT_ARGS[@]}" \
       -v "$CACHE/work:/work" -v "$CACHE/ccache:/ccache" -v "$CACHE/out:/out" \
       -e JOBS="$JOBS" -e GIT_COMMIT="$GIT_COMMIT" -e GIT_TAG="$GIT_TAG" -e AZAHARFRAME_VERSION="$VERSION" -e CF_EXTRA_CMAKE_FLAGS="${CF_EXTRA_CMAKE_FLAGS:-}" \
-      -e AZAHARFRAME_SENTRY_DSN \
+      -e AZAHARFRAME_SENTRY_DSN -e AZAHARFRAME_TEST_GAME_LOADING \
       "$IMAGE" /src-ro/steam-frame/portable/container-build.sh &
   RUN_PID=$!
   STOP=

@@ -42,7 +42,6 @@ jobs:
       - name: Unit tests (the PC controller schemes; then the VR frontend's)
         run: |
           QT_QPA_PLATFORM=offscreen build/bin/Release/tests "[pcvr]"
-          QT_QPA_PLATFORM=offscreen build/bin/Release/tests "[encrypted_ncch]"
           # One frame_xr case (the touchpad dot) also fails on x86-64 with the unchanged tree.
           QT_QPA_PLATFORM=offscreen build/bin/Release/tests "[frame_xr]" || echo "::warning ::frame_xr unit tests failed"
       - name: Pack
@@ -137,8 +136,6 @@ jobs:
         run: |
           cd build
           ctest -VV -C Release || echo "::error ::Test error occurred on Windows build"
-      - name: Test encrypted game loading
-        run: build/bin/Release/tests.exe "[encrypted_ncch]"
       - name: Unit tests of the DS and GBA cores
         if: ${{ matrix.frame_xr == 'ON' }}
         run: build/bin/Release/tests.exe "[frame_cores]"

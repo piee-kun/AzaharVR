@@ -53,6 +53,10 @@ SDLP=/work/sdl-prefix
 export CCACHE_DIR=/ccache CCACHE_MAXSIZE=10G CCACHE_BASEDIR=/work
 PREFIX_MAP="-ffile-prefix-map=$SRC/= -ffile-prefix-map=$BLD/=build/"
 RPATH='$ORIGIN/lib'
+TEST_GAME_LOADING=OFF
+if [ "${AZAHARFRAME_TEST_GAME_LOADING:-0}" = 1 ]; then
+    TEST_GAME_LOADING=ON
+fi
 
 echo "== configure (Qt $(basename "$(dirname "$QT")") at $QT, $(c++ --version | head -n 1))"
 nice -n 19 cmake -S "$SRC" -B "$BLD" -G Ninja \
@@ -66,7 +70,7 @@ nice -n 19 cmake -S "$SRC" -B "$BLD" -G Ninja \
     -DENABLE_FFMPEG=OFF -DUSE_AUDIOTRACK=OFF \
     -DENABLE_QT=ON -DENABLE_QT_TRANSLATION=ON -DENABLE_QT_UPDATE_CHECKER=ON \
     -DENABLE_VULKAN=ON -DENABLE_OPENGL=OFF -DENABLE_SOFTWARE_RENDERER=ON \
-    -DENABLE_TESTS=OFF -DENABLE_ROOM=OFF -DENABLE_ROOM_STANDALONE=OFF \
+    -DENABLE_TESTS="$TEST_GAME_LOADING" -DENABLE_ROOM=OFF -DENABLE_ROOM_STANDALONE=OFF \
     -DENABLE_WEB_SERVICE=OFF -DENABLE_DISCORD_RPC=OFF -DENABLE_SCRIPTING=OFF \
     -DENABLE_LTO=OFF -DCITRA_WARNINGS_AS_ERRORS=OFF \
     -DENABLE_CUBEB=ON -DENABLE_OPENAL=ON -DENABLE_SDL2=ON -DUSE_SYSTEM_SDL2=ON -DSDL2_DIR="$SDLP/lib/cmake/SDL2" \
@@ -82,6 +86,12 @@ rc=0
 while kill -0 "$NINJA" 2> /dev/null; do wait "$NINJA" && rc=0 || rc=$?; done
 trap - TERM INT
 [ "$rc" = 0 ] || { echo "ninja stopped or failed (status $rc)"; exit "$rc"; }
+
+if [ "$TEST_GAME_LOADING" = ON ]; then
+    echo "== test encrypted game loading and RomFS"
+    QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH="$QT/lib:$SDLP/lib" \
+        "$BLD/bin/Release/tests" "[encrypted_ncch],[romfsload]"
+fi
 
 echo "== stage"
 BIN="$BLD/bin/Release/azahar"

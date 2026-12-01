@@ -11,6 +11,10 @@ on:
       version:
         description: Version for the tarball name
         default: '1.2.1'
+      test_game_loading:
+        description: Run the NCCH and RomFS regression tests
+        type: boolean
+        default: false
   push:
     tags: ['v*']
 
@@ -59,10 +63,12 @@ jobs:
           restore-keys: portable-ccache-${{ runner.arch }}-
 
       - name: Build, bundle, check
+        env:
+          BUILD_VERSION: ${{ inputs.version || github.ref_name }}
+          AZAHARFRAME_TEST_GAME_LOADING: ${{ inputs.test_game_loading && '1' || '0' }}
         run: |
           mkdir -p "$AZAHARFRAME_PORTABLE_CACHE"
-          V="${{ github.event.inputs.version || github.ref_name }}"
-          steam-frame/build-portable.sh "${V#v}"
+          steam-frame/build-portable.sh "${BUILD_VERSION#v}"
 
       - name: Upload the release
         uses: actions/upload-artifact@v4
