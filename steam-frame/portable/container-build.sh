@@ -79,7 +79,8 @@ nice -n 19 cmake -S "$SRC" -B "$BLD" -G Ninja \
 echo "== build -j$JOBS"
 # ninja runs beside this script so that a stop (build-portable.sh stops the container when the headset
 # is used or the time slot is over) interrupts it cleanly; the next run goes on where it was.
-nice -n 19 ninja -C "$BLD" -j"$JOBS" &
+# Catch2 starts the test executable at link time to discover its cases.
+LD_LIBRARY_PATH="$QT/lib:$SDLP/lib" nice -n 19 ninja -C "$BLD" -j"$JOBS" &
 NINJA=$!
 trap 'kill -INT "$NINJA" 2> /dev/null' TERM INT
 rc=0
