@@ -182,6 +182,7 @@ add_executable(tests
     frame_xr/auto_shape.cpp # AzaharFrame fixes7
     core/file_sys/kiu_60fps.cpp # AzaharFrame kiu60
     core/file_sys/path_parser.cpp
+    core/file_sys/encrypted_ncch.cpp
     core/file_sys/romfs_load.cpp # AzaharFrame romfsload
     core/hle/kernel/hle_ipc.cpp
     core/memory/memory.cpp
@@ -223,7 +224,7 @@ if (BSD STREQUAL "NetBSD")
     disable_pax_mprotect(tests)
 endif()
 
-target_link_libraries(tests PRIVATE citra_common citra_core video_core audio_core)
+target_link_libraries(tests PRIVATE citra_common citra_core video_core audio_core cryptopp)
 if (TARGET frame_cores)
     target_sources(tests PRIVATE frame_cores/alt_cores_tests.cpp frame_cores/microphone_tests.cpp
         frame_cores/second_screen_tests.cpp frame_cores/frame_driver_tests.cpp

@@ -2,7 +2,9 @@
 // Licensed under GPLv3 or any later version
 // Refer to the LICENSE.txt file included.
 
+#include <algorithm>
 #include <cstring>
+#include <string_view>
 #include <memory>
 #include <span>
 #include <cryptopp/aes.h>
@@ -259,13 +261,101 @@ Loader::ResultStatus NCCHContainer::LoadHeader() {
 
     LOG_DEBUG(Service_FS, "NCCH type: {}", file->GetType().to_string());
 
-    if (!ncch_header.no_crypto) {
-        // Encrypted NCCH are not supported
-        return Loader::ResultStatus::ErrorEncrypted;
-    }
-
     has_header = true;
     return Loader::ResultStatus::Success;
+}
+
+bool NCCHContainer::LoadCrypto(u32 block_size) {
+    if (ncch_header.fixed_key) {
+        primary_key.fill(0);
+        secondary_key.fill(0);
+    } else {
+        using namespace HW::AES;
+        InitKeys();
+        AESKey primary_y{};
+        std::copy_n(ncch_header.signature, primary_y.size(), primary_y.begin());
+        AESKey secondary_y = primary_y;
+
+        if (ncch_header.seed_crypto) {
+            const auto seed = GetSeed(ncch_header.program_id);
+            if (!seed) {
+                LOG_ERROR(Service_FS, "Seed for program {:016X} not found", ncch_header.program_id);
+                return false;
+            }
+            CryptoPP::SHA256 sha;
+            sha.Update(primary_y.data(), primary_y.size());
+            sha.Update(seed->data(), seed->size());
+            sha.TruncatedFinal(secondary_y.data(), secondary_y.size());
+        }
+
+        KeySlotID secondary_slot;
+        switch (ncch_header.secondary_key_slot) {
+        case 0:
+            secondary_slot = NCCHSecure1;
+            break;
+        case 1:
+            secondary_slot = NCCHSecure2;
+            break;
+        case 10:
+            secondary_slot = NCCHSecure3;
+            break;
+        case 11:
+            secondary_slot = NCCHSecure4;
+            break;
+        default:
+            LOG_ERROR(Service_FS, "Unknown NCCH key slot {}", ncch_header.secondary_key_slot);
+            return false;
+        }
+
+        const auto primary = DeriveNormalKey(NCCHSecure1, primary_y);
+        const auto secondary = DeriveNormalKey(secondary_slot, secondary_y);
+        if (!primary || !secondary) {
+            LOG_ERROR(Service_FS, "Missing NCCH keys for program {:016X}", ncch_header.program_id);
+            return false;
+        }
+        primary_key = *primary;
+        secondary_key = *secondary;
+    }
+
+    exheader_ctr.fill(0);
+    if (ncch_header.version == 0 || ncch_header.version == 2) {
+        std::reverse_copy(std::begin(ncch_header.partition_id), std::end(ncch_header.partition_id),
+                          exheader_ctr.begin());
+        exefs_ctr = romfs_ctr = exheader_ctr;
+        exheader_ctr[8] = 1;
+        exefs_ctr[8] = 2;
+        romfs_ctr[8] = 3;
+    } else if (ncch_header.version == 1) {
+        std::copy(std::begin(ncch_header.partition_id), std::end(ncch_header.partition_id),
+                  exheader_ctr.begin());
+        exefs_ctr = romfs_ctr = exheader_ctr;
+        const auto set_offset = [](auto& ctr, u32 offset) {
+            ctr[12] = static_cast<u8>(offset >> 24);
+            ctr[13] = static_cast<u8>(offset >> 16);
+            ctr[14] = static_cast<u8>(offset >> 8);
+            ctr[15] = static_cast<u8>(offset);
+        };
+        set_offset(exheader_ctr, sizeof(NCCH_Header));
+        set_offset(exefs_ctr, ncch_header.exefs_offset * block_size);
+        set_offset(romfs_ctr, ncch_header.romfs_offset * block_size);
+    } else {
+        LOG_ERROR(Service_FS, "Unknown NCCH encryption version {}", ncch_header.version);
+        return false;
+    }
+    return true;
+}
+
+static void DecryptRegion(void* bytes, std::size_t size, const std::array<u8, 16>& key,
+                          const std::array<u8, 16>& ctr, u64 offset = 0) {
+    if (size == 0) {
+        return;
+    }
+    CryptoPP::CTR_Mode<CryptoPP::AES>::Decryption decrypt(key.data(), key.size(), ctr.data());
+    if (offset != 0) {
+        decrypt.Seek(offset);
+    }
+    auto* data = static_cast<u8*>(bytes);
+    decrypt.ProcessData(data, data, size);
 }
 
 Loader::ResultStatus NCCHContainer::Load() {
@@ -290,10 +380,8 @@ Loader::ResultStatus NCCHContainer::Load() {
             block_size = 1;
         }
 
-        if (!ncch_header.no_crypto) {
-            // Encrypted NCCH are not supported
-            return Loader::ResultStatus::ErrorEncrypted;
-        }
+        is_encrypted = !ncch_header.no_crypto;
+        exefs_is_encrypted = false;
 
         // System archives and DLC don't have an extended header but have RomFS
         // Proto apps don't have an ext header size
@@ -306,6 +394,19 @@ Loader::ResultStatus NCCHContainer::Load() {
             file->Seek(sizeof(NCCH_Header), SEEK_SET);
             if (!read_exheader(file.get())) {
                 return Loader::ResultStatus::Error;
+            }
+
+            if (is_encrypted &&
+                (exheader_header.system_info.jump_id & 0xFFFFFFFF) ==
+                    (ncch_header.program_id & 0xFFFFFFFF)) {
+                // Some decrypted dumps retain the original encryption flag.
+                is_encrypted = false;
+            }
+            if (is_encrypted) {
+                if (!LoadCrypto(block_size)) {
+                    return Loader::ResultStatus::ErrorEncrypted;
+                }
+                DecryptRegion(&exheader_header, sizeof(exheader_header), primary_key, exheader_ctr);
             }
 
             const auto mods_path =
@@ -367,6 +468,8 @@ Loader::ResultStatus NCCHContainer::Load() {
                       static_cast<int>(exheader_header.arm11_system_local_caps.system_mode));
 
             has_exheader = true;
+        } else if (is_encrypted && !LoadCrypto(block_size)) {
+            return Loader::ResultStatus::ErrorEncrypted;
         }
 
         // DLC can have an ExeFS and a RomFS but no extended header
@@ -384,6 +487,17 @@ Loader::ResultStatus NCCHContainer::Load() {
                 sizeof(ExeFs_Header))
                 return Loader::ResultStatus::Error;
 
+            if (is_encrypted) {
+                DecryptRegion(&exefs_header, sizeof(exefs_header), primary_key, exefs_ctr);
+                for (const auto& section : exefs_header.section) {
+                    if (section.size != 0 &&
+                        sizeof(ExeFs_Header) + u64{section.offset} + section.size > exefs_size) {
+                        LOG_ERROR(Service_FS, "Invalid section in encrypted ExeFS");
+                        return Loader::ResultStatus::ErrorEncrypted;
+                    }
+                }
+                exefs_is_encrypted = true;
+            }
             has_exefs = true;
         }
 
@@ -412,14 +526,16 @@ Loader::ResultStatus NCCHContainer::LoadOverrides() {
     std::string exefs_override = filepath + ".exefs";
     std::string exefsdir_override = filepath + ".exefsdir/";
     if (FileUtil::Exists(exefs_override)) {
-        exefs_file = std::make_unique<FileUtil::IOFile>(exefs_override, "rb");
-
-        if (exefs_file->ReadBytes(&exefs_header, sizeof(ExeFs_Header)) == sizeof(ExeFs_Header)) {
+        auto override_file = std::make_unique<FileUtil::IOFile>(exefs_override, "rb");
+        ExeFs_Header override_header{};
+        if (override_file->ReadBytes(&override_header, sizeof(override_header)) ==
+            sizeof(override_header)) {
             LOG_DEBUG(Service_FS, "Loading ExeFS section from {}", exefs_override);
+            exefs_file = std::move(override_file);
+            exefs_header = override_header;
+            exefs_is_encrypted = false;
             is_tainted = true;
             has_exefs = true;
-        } else {
-            exefs_file = file->OpenCopy();
         }
     } else if (FileUtil::Exists(exefsdir_override) && FileUtil::IsDirectory(exefsdir_override)) {
         is_tainted = true;
@@ -487,7 +603,7 @@ Loader::ResultStatus NCCHContainer::LoadSectionExeFS(const char* name, std::vect
     }
 
     // If we don't have any separate files, we'll need a full ExeFS
-    if (!exefs_file->IsOpen())
+    if (!exefs_file || !exefs_file->IsOpen())
         return Loader::ResultStatus::Error;
 
     LOG_DEBUG(Service_FS, "{} sections:", kMaxSections);
@@ -495,22 +611,34 @@ Loader::ResultStatus NCCHContainer::LoadSectionExeFS(const char* name, std::vect
     for (unsigned section_number = 0; section_number < kMaxSections; section_number++) {
         const auto& section = exefs_header.section[section_number];
 
+        const std::string_view section_name(
+            section.name, std::find(std::begin(section.name), std::end(section.name), '\0'));
         // Load the specified section...
-        if (strcmp(section.name, name) == 0) {
+        if (section_name == name) {
             LOG_DEBUG(Service_FS, "{} - offset: 0x{:08X}, size: 0x{:08X}, name: {}", section_number,
-                      section.offset, section.size, section.name);
+                      section.offset, section.size, section_name);
 
-            s64 section_offset =
-                is_proto ? section.offset : (section.offset + sizeof(ExeFs_Header));
-            exefs_file->Seek(section_offset, SEEK_SET);
+            const u64 section_offset =
+                is_proto ? section.offset : (u64{section.offset} + sizeof(ExeFs_Header));
+            const auto& key =
+                (section_name == "icon" || section_name == "banner") ? primary_key : secondary_key;
+            const auto read_section = [&](std::span<u8> data) {
+                if (exefs_file->ReadAtBytes(data.data(), data.size(), section_offset) !=
+                    data.size()) {
+                    return false;
+                }
+                if (exefs_is_encrypted) {
+                    DecryptRegion(data.data(), data.size(), key, exefs_ctr, section_offset);
+                }
+                return true;
+            };
 
             size_t section_size = is_proto ? Common::AlignUp(section.size, 0x10) : section.size;
 
-            if (strcmp(section.name, ".code") == 0 && is_compressed) {
+            if (section_name == ".code" && is_compressed) {
                 // Section is compressed, read compressed .code section...
                 std::vector<u8> temp_buffer(section_size);
-                if (exefs_file->ReadBytes(temp_buffer.data(), temp_buffer.size()) !=
-                    temp_buffer.size())
+                if (!read_section(temp_buffer))
                     return Loader::ResultStatus::Error;
 
                 // Decompress .code section...
@@ -521,7 +649,7 @@ Loader::ResultStatus NCCHContainer::LoadSectionExeFS(const char* name, std::vect
             } else {
                 // Section is uncompressed...
                 buffer.resize(section_size);
-                if (exefs_file->ReadBytes(buffer.data(), section_size) != section_size)
+                if (!read_section(buffer))
                     return Loader::ResultStatus::Error;
             }
 
@@ -652,8 +780,13 @@ Loader::ResultStatus NCCHContainer::ReadRomFS(std::shared_ptr<RomFSReader>& romf
     if (!file || !file->IsOpen())
         return Loader::ResultStatus::Error;
 
-    u32 romfs_offset = (ncch_header.romfs_offset * block_size) + 0x1000;
-    u32 romfs_size = (ncch_header.romfs_size * block_size) - 0x1000;
+    constexpr u64 ivfc_header_size = 0x1000;
+    const u64 region_size = u64{ncch_header.romfs_size} * block_size;
+    if (region_size < ivfc_header_size) {
+        return Loader::ResultStatus::ErrorInvalidFormat;
+    }
+    const u64 romfs_offset = u64{ncch_header.romfs_offset} * block_size + ivfc_header_size;
+    const u64 romfs_size = region_size - ivfc_header_size;
 
     LOG_DEBUG(Service_FS, "RomFS offset:           0x{:08X}", romfs_offset);
     LOG_DEBUG(Service_FS, "RomFS size:             0x{:08X}", romfs_size);
@@ -668,9 +801,15 @@ Loader::ResultStatus NCCHContainer::ReadRomFS(std::shared_ptr<RomFSReader>& romf
     if (!romfs_file_inner->IsOpen())
         return Loader::ResultStatus::Error;
 
-    std::shared_ptr<RomFSReader> direct_romfs =
-        std::make_shared<DirectRomFSReader>(std::make_unique<FileUtil::SubIOFile>(
-            std::move(romfs_file_inner), romfs_offset, romfs_size));
+    auto romfs_data = std::make_unique<FileUtil::SubIOFile>(std::move(romfs_file_inner), romfs_offset,
+                                                           romfs_size);
+    std::shared_ptr<RomFSReader> direct_romfs;
+    if (is_encrypted) {
+        direct_romfs = std::make_shared<DirectRomFSReader>(std::move(romfs_data), secondary_key,
+                                                          romfs_ctr, ivfc_header_size);
+    } else {
+        direct_romfs = std::make_shared<DirectRomFSReader>(std::move(romfs_data));
+    }
 
     const auto path =
         fmt::format("{}mods/{:016X}/", FileUtil::GetUserPath(FileUtil::UserPath::LoadDir),
@@ -691,6 +830,14 @@ Loader::ResultStatus NCCHContainer::DumpRomFS(const std::string& target_path) {
     if (file->GetType().HasType(FileUtil::IOType::Type::CryptoFile)) {
         LOG_ERROR(Service_FS, "File {}, built-in romfs dumping of eShop titles is not allowed.",
                   file->Filename());
+        return Loader::ResultStatus::ErrorEncrypted;
+    }
+
+    const auto header_result = LoadHeader();
+    if (header_result != Loader::ResultStatus::Success) {
+        return header_result;
+    }
+    if (!ncch_header.no_crypto) {
         return Loader::ResultStatus::ErrorEncrypted;
     }
 

@@ -94,6 +94,10 @@ std::optional<std::pair<std::size_t, char>> ParseKeySlotName(const std::string& 
     }
 }
 
+AESKey GenerateNormalKey(const AESKey& key_x, const AESKey& key_y) {
+    return Lrot128(Add128(Xor128(Lrot128(key_x, 2), key_y), generator_constant), 87);
+}
+
 struct KeySlot {
     std::optional<AESKey> x;
     std::optional<AESKey> y;
@@ -101,21 +105,21 @@ struct KeySlot {
 
     void SetKeyX(std::optional<AESKey> key) {
         x = key;
-        GenerateNormalKey();
+        RefreshNormalKey();
     }
 
     void SetKeyY(std::optional<AESKey> key) {
         y = key;
-        GenerateNormalKey();
+        RefreshNormalKey();
     }
 
     void SetNormalKey(std::optional<AESKey> key) {
         normal = key;
     }
 
-    void GenerateNormalKey() {
+    void RefreshNormalKey() {
         if (x && y) {
-            normal = Lrot128(Add128(Xor128(Lrot128(*x, 2), *y), generator_constant), 87);
+            normal = GenerateNormalKey(*x, *y);
         } else {
             normal.reset();
         }
@@ -389,6 +393,14 @@ bool IsNormalKeyAvailable(std::size_t slot_id) {
 
 AESKey GetNormalKey(std::size_t slot_id) {
     return key_slots.at(slot_id).normal.value_or(AESKey{});
+}
+
+std::optional<AESKey> DeriveNormalKey(std::size_t slot_id, const AESKey& key_y) {
+    const auto& key_x = key_slots.at(slot_id).x;
+    if (!key_x) {
+        return std::nullopt;
+    }
+    return GenerateNormalKey(*key_x, key_y);
 }
 
 void SelectCommonKeyIndex(u8 index) {

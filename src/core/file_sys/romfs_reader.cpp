@@ -18,17 +18,28 @@ SERIALIZE_EXPORT_IMPL(FileSys::DirectRomFSReader)
 
 namespace FileSys {
 
+std::size_t DirectRomFSReader::ReadRaw(std::size_t offset, std::size_t length, u8* buffer) {
+    const auto bytes_read = file->ReadAtBytes(buffer, length, offset);
+    if (encrypted && bytes_read != 0) {
+        CryptoPP::CTR_Mode<CryptoPP::AES>::Decryption decrypt(key.data(), key.size(), counter.data());
+        decrypt.Seek(crypto_offset + offset);
+        decrypt.ProcessData(buffer, buffer, bytes_read);
+    }
+    return bytes_read;
+}
+
 std::size_t DirectRomFSReader::ReadFile(std::size_t offset, std::size_t length, u8* buffer) {
-    length = std::min(length, GetSize() - offset);
-    if (length == 0)
-        return 0; // Crypto++ does not like zero size buffer
+    const auto size = GetSize();
+    if (length == 0 || offset >= size)
+        return 0;
+    length = std::min(length, size - offset);
 
     const auto segments = BreakupRead(offset, length);
     std::size_t read_progress = 0;
 
     // Skip cache if the read is too big
     if (segments.size() == 1 && segments[0].second > cache_line_size) {
-        length = file->ReadAtBytes(buffer, length, offset);
+        length = ReadRaw(offset, length, buffer);
         LOG_TRACE(Service_FS, "RomFS Cache SKIP: offset={}, length={}", offset, length);
         return length;
     }
@@ -42,7 +53,7 @@ std::size_t DirectRomFSReader::ReadFile(std::size_t offset, std::size_t length, 
         auto cache_entry = cache.request(page);
         if (!cache_entry.first) {
             // If not found, read from disk and cache the data
-            read_size = file->ReadAtBytes(cache_entry.second.data(), read_size, page);
+            read_size = ReadRaw(page, read_size, cache_entry.second.data());
             LOG_TRACE(Service_FS, "RomFS Cache MISS: page={}, length={}, into={}", page, seg.second,
                       (seg.first - page));
         } else {
@@ -62,6 +73,10 @@ std::size_t DirectRomFSReader::ReadFile(std::size_t offset, std::size_t length, 
 
 void DirectRomFSReader::TakeFileFrom(DirectRomFSReader& other) {
     file = std::move(other.file);
+    encrypted = other.encrypted;
+    key = other.key;
+    counter = other.counter;
+    crypto_offset = other.crypto_offset;
     cache.clear(); // its lines are the old file's bytes
 }
 

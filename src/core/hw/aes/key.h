@@ -7,6 +7,7 @@
 #include <array>
 #include <cstddef>
 #include <istream>
+#include <optional>
 #include <vector>
 #include "common/common_types.h"
 
@@ -91,6 +92,7 @@ void SetNormalKey(std::size_t slot_id, const AESKey& key);
 bool IsKeyXAvailable(std::size_t slot_id);
 bool IsNormalKeyAvailable(std::size_t slot_id);
 AESKey GetNormalKey(std::size_t slot_id);
+std::optional<AESKey> DeriveNormalKey(std::size_t slot_id, const AESKey& key_y);
 
 void SelectCommonKeyIndex(u8 index);
 void SelectDlpNfcKeyYIndex(u8 index);
